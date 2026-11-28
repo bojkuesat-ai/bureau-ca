@@ -14705,6 +14705,8 @@ function gjDemandeHTML(id){
   return `<div class="motif ok" style="border-color:${g.urgente ? "var(--red)" : "var(--line)"}">
     <b>📎 Gestion journalière : acte ${esc(g.ref)}</b>${g.urgente ? ` · <b style="color:var(--red)">🔴 dépense urgente</b>` : ""}
     <p style="margin:4px 0 0">${esc(g.intitule)}</p>
+    <p class="hint" style="margin:4px 0 0">${g.urgente ? "Article 20 des statuts : acte qui, en raison de son caractère urgent, ne justifie pas l'intervention de l'Organe d'Administration."
+      : "Article 20 des statuts : acte qui n'excède pas les besoins de la vie quotidienne de l'association."}</p>
     ${g.urgente && g.motif_urgence ? `<p style="margin:6px 0 0;white-space:pre-wrap">${esc(g.motif_urgence)}</p>` : ""}</div>`;
 }
 
