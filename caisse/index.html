@@ -16727,7 +16727,8 @@ function gjUtilise(b){ return gjDepensesDuBudget(b.id).reduce((s, x) => s + Numb
 function renderGJ(){
   const box = $("#gjBox"); const G = state.gj; if(!box) return;
   if(!G){ box.innerHTML = `<div class="card" style="padding:16px"><p class="hint">Onglet réservé au trésorier et à la présidente.</p></div>`; return; }
-  const filtres = [["tout","Tout"],["signer","À signer"],["budget","Budgets"],["depense","Dépenses"],["refuse","Refusés"]];
+  // 28/11/2026 : plus de signature → plus de filtre « À signer »
+  const filtres = [["tout","Tout"],["budget","Budgets"],["depense","Dépenses"],["refuse","Refusés"]];
   const liste = G.actes.filter(a => G.filtre === "tout" ? true : G.filtre === "signer" ? gjAMoiDeSigner(a)
     : G.filtre === "refuse" ? a.statut === "refuse" : a.type === G.filtre);
   box.innerHTML = `
@@ -16735,7 +16736,7 @@ function renderGJ(){
       <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
         <div style="flex:1;min-width:240px">
           <div class="eyebrow">Gestion journalière</div>
-          <p class="hint" style="margin:6px 0 0">Délégués : <b>${esc(G.pres.nom || "présidente")}</b> (présidente) et <b>${esc(G.tres.nom || "trésorier")}</b> (trésorier). Chaque acte demande vos deux signatures.</p>
+          <p class="hint" style="margin:6px 0 0">Délégués : <b>${esc(G.pres.nom || "présidente")}</b> (présidente) et <b>${esc(G.tres.nom || "trésorier")}</b> (trésorier). Les actes sont enregistrés sans signature.</p>
         </div>
         <button class="btn" data-gj="nouveau">+ Nouvel acte</button>
       </div>
@@ -16750,7 +16751,7 @@ function gjCarteHTML(a){
   const G = state.gj;
   const badge = a.statut === "valide" ? `<span class="pill" style="background:#1f4d36;color:#bfe8cf">Validé</span>`
     : a.statut === "refuse" ? `<span class="pill" style="background:#5a1f26;color:#f3c4c9">Refusé</span>`
-    : `<span class="pill" style="background:#5a4718;color:#f2dc9b">En attente de la 2e signature</span>`;
+    : `<span class="pill" style="background:#5a4718;color:#f2dc9b">En attente</span>`;
   const sig = (nomRole, nom, at, ds, code) => `<div style="flex:1;min-width:180px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:9px 11px">
       <div class="hint" style="margin:0">${nomRole}</div>
       <div style="font-size:13.5px;margin-top:2px">${at ? `✓ <b>${esc(nom || "")}</b><div class="hint" style="margin:2px 0 0">${esc(texteDateSig(ds, at))}${code ? ` · code <b style="font-family:ui-monospace,Menlo,monospace">${esc(code)}</b>` : ""}</div>` : `<span style="color:var(--muted)">pas encore signé</span>`}</div></div>`;
@@ -16767,11 +16768,6 @@ function gjCarteHTML(a){
       + (liens.length ? `<div class="hint" style="margin:6px 0 0">${liens.map(l => esc((l.date_depense ? fdate(l.date_depense) + " · " : "") + l.libelle + " · " + euro(l.montant))).join("<br>")}</div>` : "");
   }
   const actions = [];
-  if(gjAMoiDeSigner(a)){
-    actions.push(`<button class="btn ok sm" data-gj="signer" data-id="${a.id}">Signer</button>`);
-    if(gjEstTreso()) actions.push(`<button class="btn sm" data-gj="reserve" data-id="${a.id}">Signer avec réserve</button>`);
-    actions.push(`<button class="btn ghost sm" data-gj="refuser" data-id="${a.id}" style="color:#e88">Refuser</button>`);
-  }
   if(a.statut === "valide"){
     actions.push(`<button class="btn ghost sm" data-gj="pdf" data-id="${a.id}">📄 PDF</button>`);
     actions.push(`<button class="btn ghost sm" data-gj="renvoyer" data-id="${a.id}">✉️ Renvoyer le PDF</button>`);
@@ -16791,7 +16787,7 @@ function gjCarteHTML(a){
     </div>
     ${a.urgente && a.motif_urgence ? `<div class="callout" style="margin-top:10px"><b>Motif de l'urgence</b><p style="margin:5px 0 0;white-space:pre-wrap">${esc(a.motif_urgence)}</p></div>` : ""}
     ${extra}
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">${sig("La présidente", a.sig_pres_nom, a.sig_pres_at, a.date_sig_pres, a.code_pres)}${sig("Le trésorier", a.sig_treso_nom, a.sig_treso_at, a.date_sig_treso, a.code_treso)}</div>
+    ${a.sig_pres_at || a.sig_treso_at ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">${sig("La présidente", a.sig_pres_nom, a.sig_pres_at, a.date_sig_pres, a.code_pres)}${sig("Le trésorier", a.sig_treso_nom, a.sig_treso_at, a.date_sig_treso, a.code_treso)}</div>` : ""}
     ${a.reserve ? `<div class="callout" style="margin-top:10px"><b>Signé avec réserve par le trésorier</b><p style="margin:5px 0 0;white-space:pre-wrap">${esc(a.reserve)}</p></div>` : ""}
     ${a.statut === "refuse" ? `<div class="callout" style="margin-top:10px;border-color:#7a2531;background:#2a1216"><b style="color:#f3c4c9">Refusé par ${esc(a.refus_par || "")}${a.refus_at ? " le " + esc(gjFmtHeure(a.refus_at)) : ""}</b><p style="margin:5px 0 0;white-space:pre-wrap">${esc(a.refus_motif || "")}</p></div>` : ""}
     ${actions.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${actions.join("")}</div>` : ""}
@@ -16834,7 +16830,7 @@ function gjFormHTML(){
       <div class="field"><label>Description (facultatif)</label><textarea id="gj_desc" rows="2">${esc(F.description || "")}</textarea></div>
       <div class="err" id="gj_err" hidden></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
-        <button class="btn ok" data-gj="${edit ? "enregistrer" : "introduire"}">${edit ? "Enregistrer les modifications" : "Introduire et signer"}</button>
+        <button class="btn ok" data-gj="${edit ? "enregistrer" : "introduire"}">${edit ? "Enregistrer les modifications" : "Enregistrer l'acte"}</button>
         <button class="btn ghost" data-gj="annuler">Annuler</button></div>
     </div></div>`;
 }
@@ -16982,7 +16978,8 @@ async function gjPdf(a){
     champ("Total", gjEur(liens.reduce((s, l) => s + Number(l.montant || 0), 0)));
   }
   y += 6; page(48);
-  para("Signatures", 12, "bold"); y += 1;
+  const avecSig = !!(a.sig_pres_at || a.sig_treso_at);
+  if(avecSig){ para("Signatures", 12, "bold"); y += 1; }
   /* Codes délivrés par le serveur (registre des signatures) ; les actes signés avant le 13/11/2026 gardent l'ancien code local. */
   const codePres = a.code_pres || (a.sig_pres_at ? await codeSignature([gjRef(a), "presidente", a.sig_pres_nom, a.sig_pres_at, a.date_sig_pres || null]) : "");
   const codeTreso = a.code_treso || (a.sig_treso_at ? await codeSignature([gjRef(a), "tresorier", a.sig_treso_nom, a.sig_treso_at, a.date_sig_treso || null]) : "");
@@ -16995,9 +16992,11 @@ async function gjPdf(a){
     if(code){ doc.setFontSize(8); doc.setTextColor(90); doc.text(gjTxt("Code de vérification : " + code), x + 4, y + 25.5);
       doc.setFont("helvetica", "italic"); doc.setFontSize(7); doc.text(gjTxt(code === a.code_pres || code === a.code_treso ? "Vérifiable dans l'onglet « Vérifier une signature »" : "Signature vérifiée par mot de passe du compte"), x + 4, y + 30.5); }
   };
-  bloc(X, "La présidente, déléguée à la gestion journalière", a.sig_pres_nom, a.sig_pres_at, a.date_sig_pres, codePres);
-  bloc(X + 90, "Le trésorier, délégué à la gestion journalière", a.sig_treso_nom, a.sig_treso_at, a.date_sig_treso, codeTreso);
-  y += 40;
+  if(avecSig){
+    bloc(X, "La présidente, déléguée à la gestion journalière", a.sig_pres_nom, a.sig_pres_at, a.date_sig_pres, codePres);
+    bloc(X + 90, "Le trésorier, délégué à la gestion journalière", a.sig_treso_nom, a.sig_treso_at, a.date_sig_treso, codeTreso);
+    y += 40;
+  }
   if(a.reserve){
     const lres = doc.splitTextToSize(gjTxt(a.reserve), W - 8); const h = lres.length * 4.6 + 11; page(h);
     doc.setFillColor(255, 247, 230); doc.setDrawColor(232, 217, 168); doc.rect(X, y - 4, W, h, "FD");
@@ -17059,29 +17058,18 @@ document.addEventListener("click", async e => {
         if(r.error){ if(err){ err.textContent = r.error.message; err.hidden = false; } return; }
         G.form = null; await gjCharger(); renderGJ(); toast("Acte " + F.ref + " modifié."); return;
       }
-      const autre = G.role === "tresorier" ? (G.pres.nom || "la présidente") : (G.tres.nom || "le trésorier");
-      const rep = await gjPopupSignature({ titre: F.urgente && F.type === "depense" ? "Introduire et signer la dépense urgente" : "Introduire et signer l'acte", bouton: "Introduire et signer", dateSig: true,
-        acte: { ref: "Nouvel acte", intitule: F.intitule.trim(), type: F.type, montant, date: F.date } });
-      if(!rep) return;
+      /* 28/11/2026 : plus de signature — l'acte est enregistré et validé directement. */
       const urgente = F.type === "depense" && !!F.urgente, motifUrg = String(F.motifUrgence || "").trim(), intitule = F.intitule.trim();
-      const cree = await gjAvecMotDePasse(rep.mdp, cli => cli.rpc("gj_creer", { p_type: F.type, p_intitule: intitule, p_description: (F.description || "").trim(),
-        p_montant: montant, p_date: F.date, p_budget: F.type === "depense" && F.budget ? F.budget : null, p_liens: liens })
-        .then(r => { if(r.error) throw new Error(r.error.message); return r.data; }));
-      G.form = null; await gjCharger();
-      /* l'acte créé : par l'identifiant renvoyé, sinon le plus récent que je viens de signer */
-      const idRenvoye = typeof cree === "string" ? cree : cree && (cree.id || (Array.isArray(cree) && cree[0] && cree[0].id));
-      const moi = G.role === "tresorier" ? "treso" : "pres";
-      const nouveau = G.actes.find(x => idRenvoye && String(x.id) === String(idRenvoye))
-        || G.actes.filter(x => x.statut === "attente" && x.intitule === intitule && x["sig_" + moi + "_at"] && !x["date_sig_" + moi])
-             .sort((x, y) => String(y["sig_" + moi + "_at"]).localeCompare(String(x["sig_" + moi + "_at"])))[0];
+      if(!(await demander("Enregistrer l'acte ?", "« " + intitule + " » — " + euro(montant) + (urgente ? " (dépense urgente)" : "") + ".", { bouton:"Enregistrer" }))) return;
+      const cree = await sb.rpc("gj_creer", { p_type: F.type, p_intitule: intitule, p_description: (F.description || "").trim(),
+        p_montant: montant, p_date: F.date, p_budget: F.type === "depense" && F.budget ? F.budget : null, p_liens: liens });
+      if(cree.error){ if(err){ err.textContent = cree.error.message; err.hidden = false; } return; }
+      const idNouveau = typeof cree.data === "string" ? cree.data : cree.data && cree.data.id;
       const soucis = [];
-      if(nouveau){
-        if(urgente){ const ru = await sb.rpc("gj_completer", { p_acte: String(nouveau.id), p_urgente: true, p_motif_urgence: motifUrg }); if(ru.error) soucis.push("urgence : " + ru.error.message); }
-        const rd = await sb.rpc("gj_date_signature", { p_acte: String(nouveau.id), p_date: rep.date }); if(rd.error) soucis.push("date de signature : " + rd.error.message);
-      } else soucis.push("acte introuvable après création");
-      await gjCharger(); renderGJ();
-      if(soucis.length) dire("Acte signé, mais incomplet", "L'acte est introduit et signé, mais ceci n'a pas été enregistré : " + soucis.join(" ; ") + ".");
-      else dire("Acte introduit et signé ✓", "Votre signature est enregistrée" + (urgente ? " (dépense urgente)" : "") + ". " + autre + " vient d'être prévenu(e) par mail pour la deuxième signature.");
+      if(urgente && idNouveau){ const ru = await sb.rpc("gj_completer", { p_acte: String(idNouveau), p_urgente: true, p_motif_urgence: motifUrg }); if(ru.error) soucis.push("urgence : " + ru.error.message); }
+      G.form = null; await gjCharger(); renderGJ();
+      if(soucis.length) dire("Acte enregistré, mais incomplet", "L'acte est enregistré, mais ceci n'a pas été enregistré : " + soucis.join(" ; ") + ".");
+      else toast("Acte enregistré" + (urgente ? " (dépense urgente)" : "") + ".");
       return;
     }
     if((a === "signer" || a === "reserve" || a === "refuser") && acte){
