@@ -14676,6 +14676,7 @@ function renderDrawer(it){
       ${it.kind==="direct"&&it.pay_mode!=="virement" ? `<dt>Paiement</dt><dd>${libelleModePaiement(it.pay_mode)}</dd>` : `<dt>Virement vers</dt><dd class="mono" style="font-size:13px">${esc(payeeIban(it)||"IBAN manquant")}</dd>`}
       ${it.note?`<dt>Commentaire</dt><dd>${esc(it.note)}</dd>`:""}
     </dl>
+    <div id="d_gj">${gjDemandeHTML(it.id)}</div>
     ${it.decision_note ? `<div class="motif ${it.status==="Refusée"?"ko":"ok"}">
       <b>Message du trésorier</b><p>${esc(it.decision_note)}</p></div>` : ""}
     ${it.reexamen_at ? `<div class="motif ${it.status==="Refusée"?"ko":"ok"}" style="border-color:#c47f17">
@@ -14689,6 +14690,22 @@ function renderDrawer(it){
      L'historique était remplacé par « … » et jamais rechargé : il disparaissait après
      quelques secondes. On affiche la dernière version connue et on la rafraîchit. */
   if(isTreso()) loadEvents(it.id);
+  chargerGjDemandes().then(() => { const z = $("#d_gj"); if(z && state.selected === it.id){ const h = gjDemandeHTML(it.id); if(z.innerHTML !== h) z.innerHTML = h; } }).catch(_ => __errSilence(_));
+}
+/* 28/11/2026 : acte de gestion journalière rattaché à une demande (lien visible sur sa fiche). */
+state.gjDem = null; state.gjDemAt = 0;
+async function chargerGjDemandes(){
+  if(state.gjDem && Date.now() - state.gjDemAt < 60000) return;
+  const r = await sb.rpc("gj_actes_demandes");
+  if(r.error) return;
+  state.gjDem = new Map((r.data || []).map(x => [String(x.request_id), x])); state.gjDemAt = Date.now();
+}
+function gjDemandeHTML(id){
+  const g = state.gjDem && state.gjDem.get(String(id)); if(!g) return "";
+  return `<div class="motif ok" style="border-color:${g.urgente ? "var(--red)" : "var(--line)"}">
+    <b>📎 Gestion journalière : acte ${esc(g.ref)}</b>${g.urgente ? ` · <b style="color:var(--red)">🔴 dépense urgente</b>` : ""}
+    <p style="margin:4px 0 0">${esc(g.intitule)}</p>
+    ${g.urgente && g.motif_urgence ? `<p style="margin:6px 0 0;white-space:pre-wrap">${esc(g.motif_urgence)}</p>` : ""}</div>`;
 }
 
 function timelineMembre(it){
