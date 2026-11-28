@@ -9218,15 +9218,14 @@ async function tachesBudgetTreso(){
   const dernier = comptaCfg().recapBudgetAt ? new Date(comptaCfg().recapBudgetAt).getTime() : 0;
   if(Date.now() - dernier >= 7 * 864e5){
     const L = state.budCaisse || [];
-    const presque = L.filter(b => !b.cloture && b.cout > 0 && b.consomme / b.cout >= 0.8);
+    // 28/11/2026 : plus de rubrique « Budgets à 80 % ou plus » (le trésorier les voit dans l'onglet Budget).
     const expire = L.filter(b => !b.cloture && b.fin && joursAvant(b.fin) >= 0 && joursAvant(b.fin) <= 14);
     const retours = L.filter(b => { const r = retourEtat(b); return r && (r.etat === "zero" || r.etat === "partiel"); });
     const resas = (state.resas||[]).filter(x => joursDepuis(x.created_at) > 30);
-    if(presque.length || expire.length || retours.length || resas.length){
+    if(expire.length || retours.length || resas.length){
       const sec = (t, l) => l.length ? `<h3 style="margin:18px 0 6px;font-size:15px">${t}</h3><ul style="margin:0;padding-left:18px">${l.join("")}</ul>` : "";
       const html = `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#1a1a1a">
         <h2 style="margin:0 0 10px">Récapitulatif des budgets</h2>
-        ${sec("Budgets à 80 % ou plus", presque.map(b => `<li>${mailEsc(b.titre)} : ${euro(b.consomme)} sur ${euro(b.cout)} (${Math.round(b.consomme/b.cout*100)} %)</li>`))}
         ${sec("Budgets qui se terminent dans les 14 jours", expire.map(b => `<li>${mailEsc(b.titre)} : jusqu'au ${fdate(b.fin)}, reste ${euro(Math.max(0, b.cout - b.consomme))}</li>`))}
         ${sec("Retours promis non tenus", retours.map(b => { const r = retourEtat(b); return `<li>${mailEsc(b.titre)} : ${euro(r.recu)} sur ${euro(r.promis)} (échéance ${fdate(r.date)})${r.alerte ? " — CA prévenu" : " — <b>CA pas encore prévenu</b>"}</li>`; }))}
         ${sec("Réservations de plus de 30 jours", resas.map(x => `<li>${mailEsc(x.user_name||"")} : ${euro(x.montant)} — ${mailEsc(x.objet)} (${mailEsc(((budgetParId(x.budget_id)||{}).titre)||"?")})</li>`))}
@@ -9627,11 +9626,10 @@ async function alerteBudget80(bid){
     <hr style="border:none;border-top:1px solid #eee;margin:18px 0">
     <p style="color:#999;font-size:12px">Alerte automatique — Caisse du bureau étudiant</p></div>`;
   const sujet = "Budget « " + b.titre + " » utilisé à " + pct + " %";
-  const vus = new Set();
+  // 28/11/2026 : titulaires seulement — le trésorier ne reçoit plus ces alertes (même pour ses propres budgets).
+  const vus = new Set([String(emailTreso()||"").trim().toLowerCase()].filter(Boolean));
   for(const r of rows){ const e = String(r.email||"").trim().toLowerCase(); if(!e || vus.has(e)) continue; vus.add(e);
     try{ await envoyerMail(r.email, sujet, corps(String(r.nom||"").split(" ")[0])); }catch(_){ __errSilence(_); } }
-  const t = String(emailTreso()||"").toLowerCase();
-  if(t && !vus.has(t)){ try{ await envoyerMail(emailTreso(), sujet, corps("trésorier")); }catch(_){ __errSilence(_); } }
 }
 async function alerteBudget100(bid){
   if(!bid || state.budErr || state.budMetaErr) return;
@@ -9651,11 +9649,10 @@ async function alerteBudget100(bid){
     <hr style="border:none;border-top:1px solid #eee;margin:18px 0">
     <p style="color:#999;font-size:12px">Alerte automatique — Caisse du bureau étudiant</p></div>`;
   const sujet = "Budget « " + b.titre + " » épuisé";
-  const vus = new Set();
+  // 28/11/2026 : titulaires seulement — le trésorier ne reçoit plus ces alertes (même pour ses propres budgets).
+  const vus = new Set([String(emailTreso()||"").trim().toLowerCase()].filter(Boolean));
   for(const r of rows){ const e = String(r.email||"").trim().toLowerCase(); if(!e || vus.has(e)) continue; vus.add(e);
     try{ await envoyerMail(r.email, sujet, corps(String(r.nom||"").split(" ")[0])); }catch(_){ __errSilence(_); } }
-  const t = String(emailTreso()||"").toLowerCase();
-  if(t && !vus.has(t)){ try{ await envoyerMail(emailTreso(), sujet, corps("trésorier")); }catch(_){ __errSilence(_); } }
 }
 
 /* ---------- brouillon automatique ---------- */
