@@ -1826,29 +1826,19 @@ html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff
     </div>
 
     <div class="card pad">
-      <div class="eyebrow">Dépôt</div>
-      <h2 style="font-size:20px;margin:6px 0 10px">Déposer des extraits de compte</h2>
-      <p class="hint" style="margin:0 0 14px">Sélectionnez autant de fichiers que vous voulez, ils partent en une fois.
-      PDF, images ou CSV. Ces documents ne sont pas des écritures : ils ne touchent ni au solde ni aux totaux,
-      ils servent de preuve pour le vérificateur aux comptes et pour la passation.</p>
+      <div class="eyebrow">Dépôt et rapprochement</div>
+      <h2 style="font-size:20px;margin:6px 0 10px">Déposer et vérifier les extraits de compte</h2>
+      <p class="hint" style="margin:0 0 14px">Sélectionnez autant de fichiers que vous voulez (PDF, images ou CSV) : ils sont déposés
+      dans la liste ci-dessous, comme preuve pour le vérificateur aux comptes et pour la passation. Ils ne touchent ni au solde ni aux totaux.
+      <b>Un extrait CSV est aussitôt comparé avec la Caisse</b> : chaque opération de la banque y est cherchée (même montant, à quelques jours près),
+      et les opérations absentes (frais bancaires, ventes SumUp, virements oubliés…) s'affichent et s'encodent en un clic.
+      Rien n'est encodé sans votre clic. Le bouton « Vérifier » d'un CSV de la liste relance la comparaison.</p>
       <div class="attach">
         <input type="file" id="ex_files" multiple accept=".pdf,.csv,.jpg,.jpeg,.png,.webp,.heic">
-        <button type="button" class="btn sm" id="ex_send">Déposer les fichiers</button>
+        <button type="button" class="btn sm" id="ex_send">Déposer et vérifier</button>
       </div>
       <div id="ex_progress" class="hint" style="margin-top:10px" hidden></div>
       <div class="err" id="exErr" hidden></div>
-    </div>
-
-    <div class="card pad">
-      <div class="eyebrow">Rapprochement</div>
-      <h2 style="font-size:20px;margin:6px 0 10px">Comparer la banque et la Caisse</h2>
-      <p class="hint" style="margin:0 0 14px">Importez l'extrait de compte au format CSV : chaque opération de la banque est
-      cherchée dans la Caisse (même montant, à quelques jours près). Les opérations absentes de la Caisse
-      (frais bancaires, ventes SumUp, virements oubliés…) s'affichent et s'encodent en un clic. Rien n'est enregistré sans votre clic.</p>
-      <div class="attach">
-        <input type="file" id="exRapCsv" accept=".csv,text/csv,text/plain">
-        <button type="button" class="btn sm" id="exRapGo">Comparer avec la Caisse</button>
-      </div>
       <div id="exRapRes" style="margin-top:12px" hidden></div>
     </div>
 
@@ -5403,7 +5393,7 @@ async function renderExtraits(){
       <div><div class="obj">${esc(f.name)}</div></div>
       <div>${esc(poidsLisible(Number(f.metadata?.size || 0)))}</div>
       <div class="amt" style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${/\.csv$/i.test(f.name)
-        ? `<button class="btn ghost sm" data-exconv="xlsx" data-exnom="${esc(f.name)}">Excel</button><button class="btn ghost sm" data-exconv="pdf" data-exnom="${esc(f.name)}">PDF</button>` : ""}<button class="btn ghost sm" data-exopen="${esc(f.name)}">Ouvrir</button></div>
+        ? `<button class="btn sm" data-exrap="${esc(f.name)}" title="Comparer cet extrait avec la Caisse">Vérifier</button><button class="btn ghost sm" data-exconv="xlsx" data-exnom="${esc(f.name)}">Excel</button><button class="btn ghost sm" data-exconv="pdf" data-exnom="${esc(f.name)}">PDF</button>` : ""}<button class="btn ghost sm" data-exopen="${esc(f.name)}">Ouvrir</button></div>
       <div class="chev"><button class="btn no sm" data-exdel="${esc(f.name)}" title="Supprimer">×</button></div>
     </div>`).join("")
     : emptyHTML("Aucun extrait", q ? "Aucun fichier ne correspond à cette recherche."
@@ -5417,7 +5407,7 @@ if($("#exSearch")) $("#exSearch").oninput = renderExtraits;
    Chaque ligne du CSV bancaire est cherchée dans la Caisse : recettes, dépenses et demandes payées.
    Correspondance : même montant signé, d'abord le même numéro de mouvement, puis la date la plus proche
    (7 jours au plus). Chaque écriture de la Caisse ne sert qu'une fois. */
-let rapTexte = null;
+let rapTexte = null, rapNom = "";
 const dateBxl = ts => { try{ return new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" }); }catch(_){ return String(ts||"").slice(0,10); } };
 function mouvementsCaisse(){
   const out = [];
@@ -5542,7 +5532,7 @@ function afficherRapprochement(){
       (montant ou date à vérifier, ou paiement hors compte) :<br>`
       + r.enTrop.map(c => esc(fdate(c.d) + " · " + c.o.slice(0,60) + " · " + sgn(c.m))).join("<br>") + `</p>`;
   }
-  z.innerHTML = h;
+  z.innerHTML = (rapNom ? `<div class="hint" style="margin:0 0 8px">Comparaison de <b>${esc(exTitre(rapNom))}</b> avec la Caisse :</div>` : "") + h;
   z._rap = r;
 }
 async function encoderLigneBanque(k){
@@ -5632,12 +5622,27 @@ if($("#ex_send")) $("#ex_send").onclick = async () => {
   await renderExtraits();
   if(echecs.length) erreurForm("#exErr", echecs.length + " envoi(s) en échec : " + echecs.slice(0,3).join(" · "));
   toast(ok + " extrait(s) déposé(s)" + (echecs.length ? ", " + echecs.length + " en échec." : "."));
-  // un extrait CSV déposé est aussitôt comparé avec la Caisse
-  const csv = fichiers.find(f => /\.csv$/i.test(f.name));
-  if(csv){ try{ rapTexte = await lireTexteCsv(csv); afficherRapprochement(); }catch(_){ __errSilence(_); } }
+  // un extrait CSV déposé est aussitôt comparé avec la Caisse (28/11/2026 : dépôt et vérification fusionnés)
+  const csvs = fichiers.filter(f => /\.csv$/i.test(f.name));
+  if(csvs.length){ try{ rapTexte = await lireTexteCsv(csvs[0]); exRapTitre(csvs[0].name);
+    if(csvs.length > 1) toast("Vérification faite pour « " + csvs[0].name + " ». Pour les autres CSV, cliquez « Vérifier » dans la liste."); }catch(_){ __errSilence(_); } }
 };
 
+/* Titre du résultat : quel extrait a été comparé. */
+function exRapTitre(nom){ rapNom = nom || ""; if(rapTexte) afficherRapprochement(); }
 if($("#exList")) $("#exList").addEventListener("click", async e => {
+  const verif = e.target.closest("[data-exrap]");
+  if(verif){
+    verif.disabled = true;
+    try{
+      const { data, error } = await sb.storage.from("justificatifs").download(DOSSIER_EXTRAITS + "/" + verif.dataset.exrap);
+      if(error || !data) throw new Error(error ? error.message : "fichier introuvable");
+      rapTexte = await lireTexteCsv(data); exRapTitre(verif.dataset.exrap);
+      const z = $("#exRapRes"); if(z) z.scrollIntoView({ behavior:"smooth", block:"start" });
+    }catch(err){ toast("Vérification impossible : " + (err.message || err)); }
+    finally{ verif.disabled = false; }
+    return;
+  }
   const conv = e.target.closest("[data-exconv]");
   if(conv) return exTelechargerConverti(conv.dataset.exnom, conv.dataset.exconv, conv);
   const ouvrir = e.target.closest("[data-exopen]");
