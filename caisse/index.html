@@ -1431,6 +1431,7 @@ html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff
       <label for="c_annee" class="eyebrow" style="margin-right:8px">Exercice</label>
       <select id="c_annee"></select>
       <div class="spacer"></div>
+      <button class="btn ghost sm" id="c_agPptBtn">Exporter en PowerPoint (AG)</button>
       <button class="btn ghost sm" id="c_exportBtn">Comptes annuels à imprimer</button>
     </div>
     <p class="hint" style="margin:-4px 0 0">Tout ce qu'il faut pour boucler l'année d'une petite ASBL en comptabilité simplifiée : l'état des recettes et dépenses, l'état du patrimoine et l'annexe, réunis ici. Les montants sont repris automatiquement de tes onglets Recettes / Dépenses / demandes ; tu ne complètes à la main que ce que l'app ne peut pas déduire.</p>
@@ -16362,6 +16363,146 @@ $("#bilanPptBtn").onclick = async () => {
     toast("Bilan PowerPoint téléchargé.");
   }catch(err){
     toast("Bilan impossible : " + (err.message || err));
+  }finally{ fini(); }
+};
+
+/* ---------- 29/11/2026 : comptes pour l'AG en PowerPoint (Compta) ----------
+   Recalculé à chaque clic pour l'exercice choisi. Commission = fonction du demandeur
+   (Trésorier, Vice-président(e) et demandes sans fonction retirés). Aucun nom de personne. */
+const AG_NOMS = { "responsable syllabus":"Syllabus et code", "responsable événements festifs":"Festif",
+  "responsable événements culturels":"Culture", "responsable événements académiques":"Académique",
+  "responsable commission entraide sociale":"CES", "responsable communication":"Communication",
+  "responsable salle facultaire":"Salle fac", "représentation criminologie":"Criminologie",
+  "rédacteur en chef":"Novelles", "président":"Présidence", "présidente":"Présidence" };
+const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring";
+function agCommission(pos){
+  const p = String(pos||"").trim(), k = p.toLowerCase();
+  if(!p || /^trésori|^vice[- ]?présid/.test(k)) return null;
+  if(/sponsor/.test(k)) return AG_SPONSO;
+  return AG_NOMS[k] || p;
+}
+function agCalc(an){
+  const rd = comptaRD(an), pat = comptaPatrimoine(an);
+  const recs = (state.incomes||[]).filter(i => dansExercice(i.income_date, an) && !estOuverture(i) && !estRecNeutre(i));
+  const recCat = {};
+  recs.forEach(i => { let c = String(i.category||"Autre").trim() || "Autre"; if(c === "Ventes") c = "Codes et syllabus";
+    recCat[c] = (recCat[c]||0) + Number(i.amount||0); });
+  const payes = (state.items||[]).filter(i => i.status === "Remboursée" && dansExercice(i.expense_date, an));
+  const exps = (state.expenses||[]).filter(e => dansExercice(e.expense_date, an) && !estReprise(e) && !estPret(e));
+  const fonct = exps.reduce((s,e)=>s+Number(e.amount||0),0)
+              + payes.filter(i => ligneCompta(i) === "Fonctionnement").reduce((s,i)=>s+Number(i.amount||0),0);
+  const budTitre = id => { const b = (state.budgets||[]).find(x => String(x.id) === String(id)); return b ? b.titre : "Hors budget"; };
+  const com = {};
+  const C = n => com[n] = com[n] || { nom:n, total:0, n:0, det:{} };
+  for(const i of payes){
+    let n = agCommission(i.requester_position);
+    if(i.kind === "direct" && ligneCompta(i) === "Codes et syllabus") n = AG_SYLLA;
+    if(!n) continue;
+    const c = C(n), m = Number(i.amount||0), d = i.budget_id ? budTitre(i.budget_id) : "Hors budget";
+    c.total += m; c.n++; c.det[d] = (c.det[d]||0) + m;
+  }
+  const ventes = recs.filter(i => /^(ventes|codes)/i.test(String(i.category||"").trim())).reduce((s,i)=>s+Number(i.amount||0),0);
+  const sponso = recs.filter(i => /sponsor/i.test(String(i.category||""))).reduce((s,i)=>s+Number(i.amount||0),0);
+  if(ventes || com[AG_SYLLA]) C(AG_SYLLA).ventes = ventes;
+  if(sponso || com[AG_SPONSO]) C(AG_SPONSO).recu = sponso;
+  const poids = c => c.nom === AG_SPONSO ? Math.max(c.recu||0, c.total) : c.nom === AG_SYLLA ? Math.max(c.ventes||0, c.total) : c.total;
+  const liste = Object.values(com).sort((a,b) => poids(b) - poids(a));
+  return { rd, pat, recCat, fonct, liste, solde: pat.avoirs["Liquidités (banque + caisse)"] };
+}
+$("#c_agPptBtn").onclick = async () => {
+  const btn = $("#c_agPptBtn"); btn.disabled = true; btn.textContent = "Préparation…";
+  const fini = () => { btn.disabled = false; btn.textContent = "Exporter en PowerPoint (AG)"; };
+  let mod;
+  try{ mod = await import("./lib/pptxgenjs-3.12.0.js"); }
+  catch(e){ fini(); return toast("Module PowerPoint indisponible (connexion ?)."); }
+  try{
+    const PptxGenJS = mod.default || mod.PptxGenJS || mod;
+    const an = ($("#c_annee") && $("#c_annee").value) || "all";
+    const periode = an === "all" ? "Tout l'historique" : "Exercice " + exerciceLabel(an);
+    const g = agCalc(an);
+    const FOND="141026", SURF="241C46", OR="E8B04B", TXT="F4EFE6", MUET="A49DC6", VERT="3CCF94", ROUGE="F2645F", TRAIT="3B3170";
+    const n2 = v => Number((Number(v)||0).toFixed(2));
+    const pptx = new PptxGenJS();
+    pptx.layout = "LAYOUT_16x9";
+    pptx.defineSlideMaster({ title:"AG", background:{ color:FOND } });
+    const nouvelle = t => {
+      const s = pptx.addSlide({ masterName:"AG" });
+      s.addText(t, { x:.5, y:.3, w:9, h:.5, fontSize:24, bold:true, color:TXT });
+      s.addShape(pptx.ShapeType.rect, { x:.5, y:.85, w:1.2, h:.05, fill:{ color:OR } });
+      s.addText(periode, { x:6.5, y:.35, w:3, h:.4, fontSize:11, color:MUET, align:"right" });
+      return s;
+    };
+    const carte = (s, x, y, w, lib, val, coul) => {
+      s.addShape(pptx.ShapeType.roundRect, { x, y, w, h:1.25, fill:{ color:SURF }, rectRadius:.1 });
+      s.addText(lib, { x, y:y+.15, w, h:.35, fontSize:11, color:MUET, align:"center" });
+      s.addText(val, { x, y:y+.5, w, h:.6, fontSize:20, bold:true, color:coul, align:"center" });
+    };
+
+    // 1. Titre
+    const s1 = pptx.addSlide({ masterName:"AG" });
+    s1.addText("Comptes de l'" + (an === "all" ? "historique" : "exercice " + exerciceLabel(an)), { x:.7, y:1.7, w:8.6, h:.9, fontSize:40, bold:true, color:TXT });
+    s1.addText("Assemblée générale", { x:.7, y:2.6, w:8.6, h:.5, fontSize:18, color:OR });
+    s1.addText("Bureau étudiant — Trésorerie · " + fdate(dateLocale()), { x:.7, y:4.5, w:8.6, h:.4, fontSize:12, color:MUET });
+
+    // 2. Vue d'ensemble
+    const s2 = nouvelle("Vue d'ensemble");
+    const lig = (lib, val, opt={}) => [{ text:lib, options:{ color:opt.c||TXT, bold:!!opt.b } }, { text:eu(val), options:{ align:"right", color:opt.c||TXT, bold:!!opt.b } }];
+    const sub = (lib, val) => [{ text:"   " + lib, options:{ color:MUET, fontSize:10 } }, { text:eu(val), options:{ align:"right", color:MUET, fontSize:10 } }];
+    const rows = [lig("Recettes de l'exercice", g.rd.totRec, { c:VERT, b:true })];
+    Object.entries(g.recCat).sort((a,b)=>b[1]-a[1]).slice(0,6).forEach(([k,v]) => rows.push(sub(k, v)));
+    rows.push(lig("Dépenses de l'exercice", g.rd.totDep, { c:ROUGE, b:true }));
+    rows.push(sub("dont frais de fonctionnement", g.fonct));
+    rows.push(lig("Résultat (recettes − dépenses)", g.rd.resultat, { c:g.rd.resultat < 0 ? ROUGE : VERT, b:true }));
+    if(g.rd.ouverture) rows.push(lig("Report de l'exercice précédent", g.rd.ouverture));
+    rows.push(lig("Solde de la caisse", g.solde, { c:OR, b:true }));
+    s2.addTable(rows, { x:.4, y:1.1, w:4.6, fontSize:12, color:TXT, fill:{ color:SURF }, border:{ type:"solid", color:TRAIT, pt:.5 }, autoPage:false });
+    const dep = g.liste.filter(c => c.total > 0);
+    if(dep.length){
+      s2.addText("Dépenses par commission", { x:5.2, y:1.0, w:4.4, h:.35, fontSize:12, bold:true, color:MUET });
+      s2.addChart(pptx.ChartType.bar, [{ name:"Dépenses", labels:dep.map(c=>c.nom), values:dep.map(c=>n2(c.total)) }],
+        { x:5.1, y:1.3, w:4.6, h:3.9, barDir:"bar", chartColors:[OR], showLegend:false,
+          catAxisLabelColor:TXT, catAxisLabelFontSize:9, valAxisLabelColor:MUET, valAxisLabelFontSize:8,
+          catAxisOrientation:"maxMin", catAxisLineColor:TRAIT, valAxisLineColor:TRAIT, valGridLine:{ color:TRAIT, style:"dash" },
+          showValue:true, dataLabelColor:TXT, dataLabelFontSize:8, dataLabelFormatCode:'#,##0 "€"' });
+    }
+
+    // 3. Une diapositive par commission
+    for(const c of g.liste){
+      const s = nouvelle(c.nom);
+      if(c.nom === AG_SYLLA){
+        const gain = (c.ventes||0) - c.total;
+        carte(s, .5, 1.4, 2.8, "Ventes", eu(c.ventes||0), VERT);
+        carte(s, 3.6, 1.4, 2.8, "Achats", eu(c.total), ROUGE);
+        carte(s, 6.7, 1.4, 2.8, gain < 0 ? "Perte" : "Gain", eu(Math.abs(gain)), gain < 0 ? ROUGE : OR);
+        s.addChart(pptx.ChartType.bar, [{ name:"Montant", labels:["Ventes","Achats"], values:[n2(c.ventes||0), n2(c.total)] }],
+          { x:2, y:2.85, w:6, h:2.5, barDir:"col", chartColors:[VERT, ROUGE], showLegend:false, catAxisLabelColor:TXT, valAxisLabelColor:MUET,
+            catAxisLineColor:TRAIT, valAxisLineColor:TRAIT, valGridLine:{ color:TRAIT, style:"dash" } });
+        continue;
+      }
+      if(c.nom === AG_SPONSO){
+        carte(s, c.total ? 2 : 3.6, 1.6, 2.8, "Montant reçu", eu(c.recu||0), VERT);
+        if(c.total) carte(s, 5.2, 1.6, 2.8, "Dépenses", eu(c.total), ROUGE);
+        if(!c.total) continue;
+      }else{
+        carte(s, .5, 1.2, 2.8, "Total dépensé", eu(c.total), ROUGE);
+        carte(s, .5, 2.65, 2.8, "Nombre de dépenses", String(c.n), TXT);
+      }
+      const det = Object.entries(c.det).sort((a,b)=>b[1]-a[1]);
+      if(c.nom !== AG_SPONSO && det.length){
+        s.addTable([[{ text:"Budget / événement", options:{ bold:true, color:MUET } }, { text:"Montant", options:{ bold:true, color:MUET, align:"right" } }],
+          ...det.slice(0,9).map(([k,v]) => [{ text:k, options:{ color:TXT } }, { text:eu(v), options:{ align:"right", color:TXT } }])],
+          { x:3.6, y:1.2, w:6, fontSize:det.length > 6 ? 10 : 12, color:TXT, fill:{ color:SURF }, border:{ type:"solid", color:TRAIT, pt:.5 }, autoPage:false });
+        if(det.length > 1 && det.length <= 6)
+          s.addChart(pptx.ChartType.pie, [{ name:"Dépenses", labels:det.map(d=>d[0]), values:det.map(d=>n2(d[1])) }],
+            { x:.4, y:4.0, w:3, h:1.5, showLegend:false, showPercent:true, dataLabelColor:FOND, dataLabelFontSize:8,
+              chartColors:det.map((d,n)=>TEINTES_BILAN[n%TEINTES_BILAN.length].toUpperCase()) });
+      }
+    }
+
+    await pptx.writeFile({ fileName: "Comptes-AG-" + (an === "all" ? "historique" : exerciceLabel(an)) + ".pptx" });
+    toast("PowerPoint de l'AG téléchargé.");
+  }catch(err){
+    toast("PowerPoint impossible : " + (err.message || err));
   }finally{ fini(); }
 };
 
