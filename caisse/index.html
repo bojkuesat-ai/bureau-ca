@@ -12069,6 +12069,11 @@ function renderCompta(){
   rdHTML += `<div class="cpt-row tot"><span>Résultat de l'exercice (recettes − dépenses)</span>`
     + `<span class="v" style="color:${rd.resultat<0?"var(--red)":"var(--green)"}">${esc(euro(rd.resultat))}</span></div>`;
   if(rd.ouverture) rdHTML += `<div class="cpt-row sub"><span>Pour mémoire — report de l'exercice précédent (hors résultat)</span><span class="v">${esc(euro(rd.ouverture))}</span></div>`;
+  // 29/11/2026 : solde réel de la caisse (= liquidités du patrimoine), sous le résultat
+  { const sold = pat.avoirs["Liquidités (banque + caisse)"], du = pat.avoirs["Créances — reste dû par le CA sortant"];
+    rdHTML += `<div class="cpt-row tot"><span>Solde de la caisse (report + résultat)</span>`
+      + `<span class="v" style="color:${sold<0?"var(--red)":"var(--green)"}">${esc(euro(sold))}</span></div>`;
+    if(du) rdHTML += `<div class="cpt-row sub"><span>Pour mémoire — avancé pour le CA sortant, pas encore remboursé (hors résultat)</span><span class="v">${esc(euro(-du))}</span></div>`; }
   $("#c_rd").innerHTML = rdHTML;
 
   // ---- tableau état du patrimoine (avec inputs pour les postes manuels) ----
