@@ -1,6 +1,6 @@
 # CONTEXTE — à lire en premier (nouvelle conversation)
 
-Dernière mise à jour : 17/11/2026 (22 h 30).
+Dernière mise à jour : 29/11/2026 (16 h 30). **Commencer par la section 12** (état au 29/11 et points ouverts).
 Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de passe).
 
 ## 1. Règles de travail (préférences du propriétaire, Esat)
@@ -17,6 +17,10 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 - Libellés : utiliser **exactement** les mots demandés par Esat, sans ajouter de détail entre parenthèses.
 - Ne jamais écrire le lien secret du propriétaire dans le dépôt (seul son hash est en base).
 - Pour pousser sur GitHub depuis une nouvelle session : ajouter le dépôt `bojkuesat-ai/bureau-ca` (accès « push »).
+- Workflow habituel : Esat demande → réponse **brève** avec le plan (et les questions) → il dit « go » / « gooo » → on fait, on vérifie, on résume en quelques lignes.
+- **Ne jamais signer à la place de quelqu'un** (actes, PV, courriers…), même à sa demande : proposer qu'il signe lui-même dans l'app.
+- Mail ponctuel demandé par Esat : le montrer d'abord, puis l'envoyer avec `select public.fm_mail(dest, sujet, html, expéditeur)` (ex. expéditeur « Mise à jour-app-BE ») ; vérifier `net._http_response` (200).
+- Les fichiers du stockage Supabase (extraits CSV, PDF…) **ne sont pas lisibles** depuis la session (réseau bloqué) : demander à Esat de les joindre dans la conversation.
 
 ## 2. Où est quoi
 
@@ -33,7 +37,7 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 
 - **Supabase** : projet `mlgzdfyqjhvyubrywuim` (base, Auth, fonctions Edge, `pg_cron`, `pg_net`).
 - **Publication** : GitHub Pages (`https://bojkuesat-ai.github.io/bureau-ca/`). Cache d'environ 10 minutes ; en cas de doute, ajouter `?v=…`.
-- Version affichée dans l'app CA : constante `CA_VERSION` dans `index.html` (actuellement « 2026-11-25 · Transparence, CES, Messages : réglages du propriétaire »).
+- Version affichée dans l'app CA : constante `CA_VERSION` dans `index.html` (actuellement « 2026-11-25 · Transparence, CES, Messages : réglages du propriétaire » ; la Caisse n'a pas de constante de version).
 
 ## 3. Rôles et droits
 
@@ -207,3 +211,25 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 - 28/11/2026 : Caisse › Extraits — **dépôt et rapprochement fusionnés** en un encadré « Déposer et vérifier les extraits de compte » : le dépôt enregistre les fichiers et compare aussitôt le (premier) CSV avec la Caisse ; bouton **« Vérifier »** sur chaque CSV de la liste (`data-exrap`, relit le fichier depuis le stockage). Encadré « Comparer la banque et la Caisse » supprimé. Billetterie inchangée.
 - 28/11/2026 : **Gestion journalière sans signature** (décision du trésorier, en connaissance de cause vis-à-vis de l'art. 20 / du vérificateur). `gj_creer` : plus de mot de passe ni de signature, acte `valide` dès la création, plus de mail « à signer » ; `gj_completer` : urgence possible sur un acte valide (créateur ou trésorier). App : bouton « Enregistrer l'acte », plus de boutons Signer / Réserve / Refuser ni de filtre « À signer » ; blocs de signature (carte + PDF) seulement pour les anciens actes signés. Les 4 actes 2026-001 à 004 (nettoyage salle fac, canapés, serrures urgentes, boissons COFEO/FINEST) sont valides. `sql/2026-11-28_gj_sans_signature.sql`.
 - 28/11/2026 : fiche d'une demande (Caisse) — encadré **« 📎 Gestion journalière : acte GJ-… »** (avec « 🔴 dépense urgente » et son motif) quand la demande est rattachée à un acte ; RPC `gj_actes_demandes()` (le demandeur voit ses demandes, trésorier / présidente tout), `sql/2026-11-28_gj_demandes.sql`. Acte 2026-001 élargi aux produits d'entretien ACTION de Nafissa (223,68 €). Le motif d'urgence n'est PAS mis dans `requests.urgence_motif` (réservé aux demandes urgentes hors budget).
+
+## 12. État au 29/11/2026 et points ouverts (à lire en premier)
+
+**Fait du 25 au 29/11** (détails dans les lignes datées ci-dessus) : dossier de la secrétaire (+ multi-fichiers, éléments auto modifiables, recherche, aperçu, corbeille 30 j, zip de fin de mandat `fin-mandat` v3) ; onglets Transparence, CES et Messages (CA) désactivés par défaut, réglages dans l'espace Propriétaire ; Caisse : plus d'alertes budget 80/100 % pour le trésorier, Extraits « Déposer et vérifier », Gestion journalière **sans signature**, lien GJ sur la fiche des demandes.
+
+**Données corrigées à la main (Caisse)**
+- Budget « Budget impression PUB 1er numéro des Novelles 26-27 » (350 €) **rouvert** le 25/11 (histo « Budget rouvert »).
+- **Carte du BE …9042 utilisée par Rania (présidente)** : ses petites dépenses (COFEO SERVICES, FINEST GLOBE…) sont mises à son nom (`created_by` = Rania, `author_name` = « Rania Drissi », `origine` = `presidente`), catégorie **« Boissons de réunion / pour cooptés »**, date = date réelle de l'achat (celle du libellé carte, pas la date comptable), note « Paiement par la carte du BE (…9042), utilisée par Rania Drissi. Justificatif : extrait de compte ING BE74 3630 5774 0807, mouvement n° N (hh h mm). Pas de ticket ni de facture nécessaire. », **sans pièce jointe** (Esat ne veut pas l'extrait joint), et rattachées à l'acte GJ **2026-004**.
+- Les 265,45 € du 24/11 (venus de l'autre compte du BE BE39 3632 3844 3319) : libellé « Vente de codes et de syllabus » + note sur l'erreur de compte des QR codes.
+
+**Gestion journalière (gj_actes)** : 2026-001 Nettoyage, désinfection et produits d'entretien de la salle facultaire (223,68 €) · 2026-002 Canapés (110 €) · 2026-003 Serrures, **urgente** (595 €, motif : anciens admins et cooptés avaient les clés, risque de vol de codes et de matériel) · 2026-004 Boissons de réunion / pour cooptés (26,30 €, 14 COFEO + 5 FINEST). Descriptions justifiées par l'**art. 20** (et 10.3 pour la carte). Billet foot de Nafissa (67 €) volontairement **hors** GJ.
+
+**Rapprochement bancaire** : fait pour **toutes** les opérations du 01/07 au 28/11/2026 (mouvements 910 → **1107**) ; totaux banque = Caisse au centime. Convention : dépense / recette → « [mouvement N] » ajouté à la note ; demande → ligne d'historique (`events`) « Paiement confirmé par l'extrait de compte ING BE74 3630 5774 0807 : mouvement n° N du JJ/MM/AAAA — montant ». Virements groupés : 945 (208,59 €, LACHEHEB) et 963 (187,50 €, NACIRI) = remboursements du CA sortant (8 + 14 recettes). **Prochain extrait : à partir du mouvement 1108.**
+
+**Statuts (PDF fourni par Esat, pas dans le dépôt)** — articles utiles : 10.2 (engagement par deux administrateurs agissant conjointement), 10.3 (président et trésorier gèrent les comptes et le terminal de paiement), **17** (actes signés par deux administrateurs), **20** (gestion journalière : deux délégués conjointement dont la présidence ; vie quotidienne, intérêt mineur ou urgence), 25.x (CES, confidentialité), 38 (comptes annuels).
+
+**Points ouverts**
+1. GJ **sans signature** : contraire aux art. 17 et 20 (Esat informé, il accepte). Question laissée sans réponse : remettre la double signature (chacun signe lui-même) ? Ne pas signer à leur place.
+2. Pas trouvé de **PV du CA déléguant** la gestion journalière (art. 20) à Rania et Esat.
+3. `fin-mandat` v3 déployée **sans relecture** de la version en ligne vs dépôt (règle n° 7 non faite) : à comparer.
+4. Billetterie : son encadré CSV n'a pas été fusionné avec « Déposer et vérifier » (Esat : « pour le moment »).
+5. Chiffrement : Esat a décidé de **ne pas** chiffrer davantage (IBAN, messages, mails) — ne pas reproposer.
