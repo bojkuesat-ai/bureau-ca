@@ -17900,7 +17900,7 @@ function tbCarteHTML(s, treso){
     if(!treso){
       if(s.presents == null && passee) actions.push(`<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="min-width:150px"><label>Nombre exact de présents</label><input type="number" min="0" step="1" data-tb-pres="${esc(s.id)}"></div><button class="btn ok sm" data-tb="declarer" data-id="${esc(s.id)}">Déclarer les présents</button></div>`);
       if(s.presents == null && !passee) actions.push(`<span class="hint">Le nombre de présents se déclare le jour de la TB ou le lendemain.</span>`);
-      if(s.presents != null) actions.push(`<button class="btn sm" data-tb="rembourser" data-id="${esc(s.id)}">Demande de remboursement</button><button class="btn sm" data-tb="direct" data-id="${esc(s.id)}">Demande de paiement direct</button>`);
+      if(s.presents != null) actions.push(`<button class="btn sm" data-tb="rembourser" data-id="${esc(s.id)}">Demande de remboursement</button>`);
       if(!s.nb_demandes) actions.push(`<button class="btn ghost sm" data-tb="annuler" data-id="${esc(s.id)}" style="color:var(--red)">Annuler la TB</button>`);
     } else {
       actions.push(`<div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="min-width:150px"><label>Présents ${s.presents_confirmes ? "(confirmés)" : "(à confirmer)"}</label><input type="number" min="0" step="1" data-tb-conf="${esc(s.id)}" value="${s.presents != null ? esc(s.presents) : ""}"></div><button class="btn ok sm" data-tb="confirmer" data-id="${esc(s.id)}">${s.presents_confirmes ? "Corriger" : "Confirmer"}</button></div>`);
@@ -18005,7 +18005,7 @@ document.addEventListener("click", async e => {
       return;
     }
     if(a === "rembourser" && s){ tbOuvrirForm(id, "f"); return; }
-    if(a === "direct" && s){ tbOuvrirForm(id, "fd"); return; }
+    // 30/11/2026 : plus de paiement direct depuis une TB (remboursement seulement)
     if(a === "fermer"){ tbFermerForm(); return; }
     if(a === "annuler" && s){
       if(!(await demander("Annuler la " + tbRef(s) + " ?", "La place est libérée : une autre TB pourra être réservée.", { bouton:"Annuler la TB", danger:true }))) return;
