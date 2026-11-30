@@ -9939,6 +9939,9 @@ $("#directForm")?.addEventListener("submit", async (e) => {
       if(estClos(dateDem)) throw new Error("L'exercice " + exerciceLabel(exerciceDe(dateDem)) + " est clôturé : cette date n'est plus acceptée.");
     }
     rattraperFichier("dir", "#fd_kind", "#fd_proof");
+    // 30/11/2026 : paiement direct depuis une TB → au moins un ticket ou une facture
+    if(state.tbForm && state.tbForm.px === "fd" && !staged.dir.length)
+      throw new Error("Joignez au moins une pièce justificative (ticket ou facture) avec le bouton « Joindre » : obligatoire pour les demandes de TB.");
     if(!await demander("Classement du paiement", "« " + object + " » — " + benef + " — " + euro(amount)
         + "\n\nCe paiement sera classé dans : " + catChoisie + ".\n\nConfirmer ?", { bouton: "Confirmer" })) throw new Error("__annule__");
     const budD = controleBudget("fd", amount);
