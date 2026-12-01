@@ -662,6 +662,19 @@ html[data-theme="clair"] input[type=date],html[data-theme="clair"] input[type=ti
 html[data-theme="clair"] .btn.ok{color:#fff;background:linear-gradient(150deg,#1f9a64,#18794e)}
 html[data-theme="clair"] .t-paye{color:#fff}
 html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff;color:var(--text);box-shadow:inset 0 0 0 1px rgba(168,111,12,.35)}
+
+/* 01/12/2026 : bandeau défilant « preuves à déposer » (membres, seulement si le blocage est activé) */
+.prv-ticker{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:6px 10px;border-radius:9px;
+  background:var(--amber-bg);border:1px solid var(--amber);font-size:13px;line-height:1.3;overflow:hidden}
+.prv-ticker[hidden]{display:none}
+.prv-ticker.rouge{background:rgba(176,42,42,.12);border-color:var(--red)}
+.prv-ticker .piste{flex:1;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.prv-ticker .defile{display:inline-block;padding-left:100%;animation:prvDefile var(--prv-duree,30s) linear infinite}
+.prv-ticker:hover .defile,.prv-ticker:focus-within .defile{animation-play-state:paused}
+.prv-ticker .btn{flex:none}
+.prv-ticker .x{flex:none;background:none;border:none;color:inherit;cursor:pointer;font-size:15px;padding:0 4px;opacity:.7}
+@keyframes prvDefile{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){.prv-ticker .defile{animation:none;padding-left:0;white-space:normal}.prv-ticker .piste{white-space:normal;mask-image:none}}
 </style>
 </head>
 <body>
@@ -799,6 +812,7 @@ html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff
   <button class="btn ghost sm" id="changePass">Mot de passe</button>
   <button class="btn ghost sm" id="signOut">Se déconnecter</button>
 </header>
+<div id="prvTicker" class="prv-ticker" hidden role="status" aria-live="polite"></div>
 
 <main>
   <!-- mes demandes -->
@@ -7343,6 +7357,41 @@ function majBandeauPreuves(){
       `<button class="btn ghost sm" data-prv-ouvrir-m="${esc(i.id)}">${esc(i.object||refOf(i))} · ${euro(i.amount)}</button>`).join("")}</div>`;
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-prv-ouvrir-m]"); if(b) openDrawer(b.dataset.prvOuvrirM); });
+
+/* 01/12/2026 : bandeau défilant en haut de toutes les pages, pour le membre à qui il manque une pièce.
+   Affiché seulement si le blocage des preuves est activé ; compte à rebours avant le blocage (PRV_DELAI jours
+   après la création de la demande, « En attente » comprise). Fermable pour la journée ; disparaît avec la pièce. */
+const PRV_TICKER_CLE = () => "prvTickerFerme:" + (state.profile && state.profile.id || "");
+const aujourdhuiISO = () => new Date().toLocaleDateString("sv-SE");
+function majTickerPreuves(){
+  const box = document.getElementById("prvTicker"); if(!box) return;
+  const cacher = () => { box.hidden = true; box.innerHTML = ""; };
+  if(!state.profile || isTreso() || !comptaCfg().prvBlocage) return cacher();
+  const its = ouvert(state.items || []).filter(i => i.user_id === state.profile.id && preuveManquante(i))
+    .sort((a,b) => ageDe(b) - ageDe(a));
+  if(!its.length) return cacher();
+  let ferme = ""; try{ ferme = localStorage.getItem(PRV_TICKER_CLE()) || ""; }catch(_){ __errSilence(_); }
+  if(ferme === aujourdhuiISO()) return cacher();
+  const reste = i => PRV_DELAI - ageDe(i);
+  const txt = i => { const r = reste(i), quoi = esc(i.object || refOf(i)) + " (" + euro(i.amount) + ")";
+    if(r < 0)  return "⛔ " + quoi + " : pièce en retard, vos nouvelles demandes sont bloquées tant qu'elle n'est pas déposée";
+    if(r === 0) return "⚠️ " + quoi + " : dernier jour pour déposer votre pièce, blocage de vos nouvelles demandes dès demain";
+    return "📎 " + quoi + " : il vous reste " + r + " jour" + (r > 1 ? "s" : "") + " pour déposer votre pièce avant le blocage de vos nouvelles demandes"; };
+  const msg = its.map(txt).join("   ·   ");
+  box.classList.toggle("rouge", its.some(i => reste(i) <= 0));
+  box.style.setProperty("--prv-duree", Math.max(18, Math.round(msg.length / 6)) + "s");
+  box.innerHTML = `<div class="piste"><span class="defile">${msg}</span></div>
+    <button class="btn ghost sm" type="button" data-prv-ticker-ouvrir="${esc(its[0].id)}">Déposer</button>
+    <button class="x" type="button" data-prv-ticker-fermer title="Masquer pour aujourd'hui" aria-label="Masquer pour aujourd'hui">✕</button>`;
+  box.hidden = false;
+}
+document.addEventListener("click", e => {
+  const o = e.target.closest("[data-prv-ticker-ouvrir]"); if(o){ openDrawer(o.dataset.prvTickerOuvrir); return; }
+  if(e.target.closest("[data-prv-ticker-fermer]")){
+    try{ localStorage.setItem(PRV_TICKER_CLE(), aujourdhuiISO()); }catch(_){ __errSilence(_); }
+    const box = document.getElementById("prvTicker"); if(box){ box.hidden = true; box.innerHTML = ""; }
+  }
+});
 
 /* ---------- confirmation par saisie (actions irréversibles) ---------- */
 // Un simple confirm() se clique par réflexe. Ici il faut recopier une phrase exacte.
@@ -14028,6 +14077,7 @@ function render(){
   try{ renderNovelles(); }catch(eN){ console.error("novelles", eN); }
   try{ majHoraire(); }catch(_){ __errSilence(_); }   // banderole ouvert/fermé et verrou du formulaire toujours à jour
   try{ majBandeauPreuves(); renderPreuves(); }catch(ePr){ console.error("preuves", ePr); }
+  try{ majTickerPreuves(); }catch(eTk){ console.error("ticker preuves", eTk); }
   try{ renderMesBudgets(); }catch(eMb){ console.error("budgets", eMb); }
   const mineAll = ouvert(state.items).filter(i => i.user_id === state.profile.id);
   const mine = mineAll.filter(i => i.kind !== "direct");
