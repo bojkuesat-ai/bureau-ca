@@ -6404,7 +6404,13 @@ async function confirmerCertif(id){
   if(!sb) return;
   if(!estTresoCA()){ modaleInfo("Seul le trésorier peut confirmer."); return; }
   const b=(S.budgets||[]).find(x=>x.id===id); if(!b || b.statut!=="attente_tresorier") return;
-  if(!(await modaleConfirm("Confirmer « "+(b.titre||"")+" », voté en CA présentiel le "+seanceLongue(b.seanceLe)+" ?\n\n"+certifLibelle(b)+".\n\nLe PDF de la décision sera envoyé à tout le CA.","Confirmer le budget"))) return;
+  /* 02/12/2026 : la décision part uniquement à la personne qui a demandé le budget
+     (créateur, à défaut la personne qui a certifié), plus à tout le CA. */
+  const demandeurM=(S.admins||[]).find(a=>a.id===b.creeParId&&a.email)||(S.admins||[]).find(a=>a.id===b.certifieId&&a.email)||null;
+  if(!demandeurM){ modaleInfo("Adresse de la personne qui a demandé ce budget introuvable : impossible de lui envoyer la décision. Rien n'a été confirmé."); return; }
+  const demandeurMail=String(demandeurM.email).toLowerCase().trim();
+  const demandeurNom=((demandeurM.prenom||"")+" "+(demandeurM.nom||"")).trim()||demandeurMail;
+  if(!(await modaleConfirm("Confirmer « "+(b.titre||"")+" », voté en CA présentiel le "+seanceLongue(b.seanceLe)+" ?\n\n"+certifLibelle(b)+".\n\nLe PDF de la décision sera envoyé uniquement à "+demandeurNom+".","Confirmer le budget"))) return;
   if(!(await confirmerMalgreReserves(id))) return;
   const reserve=await modaleReserve(b.titre||""); if(reserve===null) return;
   const sig=(S.session&&S.session.sig)||"—";
@@ -6420,13 +6426,13 @@ async function confirmerCertif(id){
   logAct("Budget présentiel confirmé par le trésorier"+(reserve!=="aucune"?" (réserve du trésorier)":" (aucune réserve)")+" : "+(b.titre||""));
   await loadBudgets(); render();
   const bf=Object.assign({}, (S.budgets||[]).find(x=>x.id===id)||b, {statut:"approuve",decidePar:decidePar,decideLe:decideLe,reserve:reserve});
-  await diffuserDecisionBudget(bf,"approuve",false,sig,effectifCA(),seuilMajorite());
-  /* Mail au membre qui a certifié */
+  await diffuserDecisionBudget(bf,"approuve",false,sig,effectifCA(),seuilMajorite(),[demandeurMail]);
+  /* Mail au membre qui a certifié (s'il n'est pas déjà le demandeur, qui vient de recevoir la décision) */
   const m=(S.admins||[]).find(a=>a.id===b.certifieId);
-  if(m && m.email){
+  if(m && m.email && String(m.email).toLowerCase().trim()!==demandeurMail){
     const ri=reserveInfo(bf);
     const corps=`<h2 style="margin:0 0 10px">✓ Budget confirmé par le trésorier</h2>`
-      +`<p>Le budget <b>« ${caMailEsc(b.titre||"")} »</b>, que tu as certifié voté en CA présentiel le ${caMailEsc(seanceLongue(b.seanceLe))}, a été <b>confirmé</b>. Le PDF de la décision a été envoyé au CA.</p>`
+      +`<p>Le budget <b>« ${caMailEsc(b.titre||"")} »</b>, que tu as certifié voté en CA présentiel le ${caMailEsc(seanceLongue(b.seanceLe))}, a été <b>confirmé</b>. Le PDF de la décision a été envoyé à ${caMailEsc(demandeurNom)}.</p>`
       +(ri?(ri.reserve?`<p style="background:#fff8ec;border:1px solid #ecd3a6;border-radius:8px;padding:10px;color:#7a4a12"><b>⚠ Réserve du trésorier</b>${ri.texte?" : "+caMailEsc(ri.texte):""}</p>`:`<p><b>✓ Aucune réserve du trésorier.</b></p>`):"");
     try{ await envoyerNotifCAListe([m.email], "Budget confirmé — "+(b.titre||""), corps, true, EXP_BUDGET); logAct("Mail de confirmation envoyé à "+(b.certifiePar||"")+" : "+(b.titre||"")); }catch(_){ }
   }
@@ -6464,7 +6470,9 @@ async function ouvrirPDFDecision(id){
   catch(e){ modaleInfo("Le PDF n'a pas pu \u00eatre g\u00e9n\u00e9r\u00e9."); }
 }
 /* PDF de la décision + dépôt + mail à tout le CA. Commun au vote en ligne et au vote en présentiel. */
-async function diffuserDecisionBudget(bf, st, force, sig, n, seuil){
+/* destSeul (02/12/2026) : liste d'adresses qui remplace « tout le CA ».
+   Utilisé pour un budget voté en CA physique et confirmé par le trésorier : seul le demandeur est prévenu. */
+async function diffuserDecisionBudget(bf, st, force, sig, n, seuil, destSeul){
   const presentiel=budgetPresentiel(bf);
   /* PDF fabriqué dans le navigateur, puis déposé dans ca-documents pour le lien. */
   const nomFichier=nomPDF("budget-"+(bf.titre||""));
@@ -6509,10 +6517,10 @@ async function diffuserDecisionBudget(bf, st, force, sig, n, seuil){
     +(reservesBudActives(bf.id).length?`<p style="background:#fff8ec;border:1px solid #ecd3a6;border-radius:8px;padding:10px;color:#7a4a12"><b>\u26a0 R\u00e9serves du tr\u00e9sorier</b><br>${reservesBudActives(bf.id).map(r=>caMailEsc(resLigneTxt(r))).join("<br>")}</p>`:"")
     +(lien?`<p><a href="${lien}" style="background:#241c46;color:#fff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">T\u00e9l\u00e9charger le PDF de la d\u00e9cision</a></p>`:"")
     +(presentiel?`<p>Le PDF de la d\u00e9cision est joint \u00e0 ce message.</p>`:`<p>Le d\u00e9tail complet, non-votants compris, figure dans le PDF de la d\u00e9cision.</p>`);
-  const res=await envoyerAvecPiece(destinatairesDecision(), titreMail, corps, piece, {exp:EXP_BUDGET});
+  const res=await envoyerAvecPiece((Array.isArray(destSeul)&&destSeul.length)?destSeul:destinatairesDecision(), titreMail, corps, piece, {exp:EXP_BUDGET});
   const tete=presentiel?"Vot\u00e9 en CA physique \u2014 approuv\u00e9":"Vote cl\u00f4tur\u00e9 \u2014 "+(st==="approuve"?"approuv\u00e9":"refus\u00e9");
   if(!res.total) modaleInfo("D\u00e9cision enregistr\u00e9e, mais aucun destinataire disponible.",tete);
-  else modaleInfo("\u2713 "+res.ok+" membre(s) pr\u00e9venu(s)"+(res.err?", "+res.err+" \u00e9chec(s)":"")+"."
+  else modaleInfo("\u2713 "+res.ok+((Array.isArray(destSeul)&&destSeul.length)?" personne(s) pr\u00e9venue(s)":" membre(s) pr\u00e9venu(s)")+(res.err?", "+res.err+" \u00e9chec(s)":"")+"."
     +((res.sansPiece&&res.ok)?"\n\u26a0 Le serveur a refus\u00e9 la pi\u00e8ce jointe : le mail contient le lien de t\u00e9l\u00e9chargement.":"")
     +(ennuiDepot?"\n\u26a0 Pas de lien de t\u00e9l\u00e9chargement dans le mail ("+ennuiDepot+")."+(piece?" Le PDF reste joint au message.":" Le PDF n'a donc pas \u00e9t\u00e9 transmis."):""),tete);
 }
