@@ -136,6 +136,7 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 - **24/06/2027 10 h** : zips « Archives du CA » et « Comptabilité de la Caisse » → présidente, secrétaire, trésorier (liens 30 jours). Copies dans l'espace Propriétaire (Télécharger, **Renvoyer**, **Aperçu**).
 - **01/07/2027 00 h** : sauvegarde finale chiffrée, puis **tout est vidé** (comptes sauf le propriétaire, données CA + Caisse + Billetterie, fichiers, registre des signatures, Transparence, journaux). Mail d'adieu, rapport au propriétaire.
 - Rien n'est supprimé sans archives envoyées **et** sauvegarde faite. Tâche `fin-mandat` (10 min), fonction Edge `fin-mandat`, SQL `fin_mandat_*`.
+- **Purge à J + 60 jours** (05/12/2026, `sql/2026-12-05_fin_mandat_purge_60j.sql`, `fin-mandat` v4) : copies des archives et sauvegarde finale supprimées du stockage `fin-mandat` ; le propriétaire ne garde plus les données du BE. Colonne `fin_mandat.purge_fait`.
 - **Toute nouvelle table de réglages à garder doit être ajoutée à `fin_mandat_garder`**, sinon elle sera vidée.
 - À faire par Esat : cliquer « Aperçu » pour vérifier le contenu des zips (pas encore testé en réel).
 
@@ -230,6 +231,6 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 **Points ouverts**
 1. GJ **sans signature** : contraire aux art. 17 et 20 (Esat informé, il accepte). Question laissée sans réponse : remettre la double signature (chacun signe lui-même) ? Ne pas signer à leur place.
 2. Pas trouvé de **PV du CA déléguant** la gestion journalière (art. 20) à Rania et Esat.
-3. `fin-mandat` v3 déployée **sans relecture** de la version en ligne vs dépôt (règle n° 7 non faite) : à comparer.
+3. ~~`fin-mandat` v3 non relue~~ : comparée le 05/12/2026 (identique au dépôt), puis v4 déployée et relue.
 4. Billetterie : son encadré CSV n'a pas été fusionné avec « Déposer et vérifier » (Esat : « pour le moment »).
 5. Chiffrement : Esat a décidé de **ne pas** chiffrer davantage (IBAN, messages, mails) — ne pas reproposer.

@@ -162,6 +162,9 @@ avec son mot de passe (+ code si double authentification), et il part par mail �
   puis `fin_mandat_vider()` (service uniquement : vérifie archives + sauvegarde, vide tout le schéma public
   sauf `fin_mandat_garder`, supprime tous les comptes sauf le propriétaire, nouveau secret de signature),
   puis tous les fichiers (sauf `fin-mandat`), mail d'adieu, rapport au propriétaire (expéditeur Licence-BE).
+- **J + 60 jours** (05/12/2026, `sql/2026-12-05_fin_mandat_purge_60j.sql`) : purge de tout le stockage `fin-mandat`
+  (copies des archives, dossier de la secrétaire, sauvegarde finale), `fin_mandat.purge_fait`, mail au propriétaire.
+  « Renvoyer » est alors refusé. Délai dans `fin_mandat_tick` (interval '60 days') et dans la fonction (PURGE_JOURS).
 - Tâche `fin-mandat` toutes les 10 min (`fin_mandat_tick`) : n'appelle la fonction Edge que si une étape est due.
 - Espace Propriétaire › Fin de mandat : dates, annuler / reprogrammer (`fin_mandat_regler`), copies gardées
   (Télécharger), « Renvoyer » (nouveaux liens 30 jours), « Aperçu » (zips pour le propriétaire seul).

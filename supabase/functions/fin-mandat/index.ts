@@ -11,6 +11,8 @@
 //   - dossier de la secrétaire (25/11/2026) : 3e zip, rangé comme le bouton « Télécharger tout » du
 //     dossier (documents déposés hors corbeille, PV, réunions + ODJ + procurations, courriers du
 //     secrétariat, récapitulatif), envoyé à la secrétaire seule pour le transmettre à la suivante.
+//   - purge (05/12/2026) : 60 jours après la suppression, tout le stockage « fin-mandat » (copies des
+//     archives et sauvegarde finale) est supprimé : le propriétaire ne garde plus les données du BE.
 //  Les mails au propriétaire partent avec l'expéditeur « Licence-BE » (seul admis après la passation).
 //  À déployer avec « Verify JWT » DÉSACTIVÉ.
 // =====================================================================
@@ -27,6 +29,7 @@ const enc = new TextEncoder();
 const BUCKET = "fin-mandat";
 const PARTIE_MAX = 40 * 1024 * 1024;
 const LIEN_DUREE = 30 * 24 * 3600;
+const PURGE_JOURS = 60;   // = interval '60 days' dans fin_mandat_tick (sql/2026-12-05_fin_mandat_purge_60j.sql)
 const APP = "https://bojkuesat-ai.github.io/bureau-ca/";
 
 type Partie = { chemin: string; octets: number; fichiers: number };
@@ -388,13 +391,41 @@ async function suppression(f: any) {
   await auProprio("✅ Fin de mandat faite — applications vidées", `<h2 style="margin:0 0 10px">✅ Fin de mandat faite</h2>
     <p>Le ${quand(new Date())} :</p><ul><li>${(r as any)?.comptes_supprimes ?? "?"} compte(s) supprimé(s) (le vôtre est gardé) ;</li>
     <li>${(r as any)?.tables_videes ?? "?"} table(s) vidée(s), ${nFichiers} fichier(s) supprimé(s) ;</li><li>mail d'adieu envoyé à ${adieux}/${a.size} adresse(s).</li></ul>
-    <p>Les archives et la sauvegarde finale restent dans votre <b>espace Propriétaire › Fin de mandat</b>.</p>
+    <p>Les copies des archives et la sauvegarde finale restent dans votre <b>espace Propriétaire › Fin de mandat</b> jusqu'au <b>${jour(new Date(Date.now() + PURGE_JOURS * 86400000))}</b>, puis elles sont <b>supprimées automatiquement</b>.</p>
     <p>Pour le nouveau CA : les membres créent leur compte, puis vous nommez la nouvelle Admin depuis l'espace Propriétaire.</p><p><a href="${APP}">Ouvrir l'Espace CA</a></p>`);
+}
+
+// ---------------------------------------------------------------- purge (J + 60 jours)
+// Supprime tout le stockage « fin-mandat » : copies des archives (déjà remises au BE),
+// dossier de la secrétaire, aperçus et sauvegarde finale.
+async function purge() {
+  const l = (await listerFichiers(BUCKET)).map((x) => x.chemin);
+  for (let i = 0; i < l.length; i += 100) {
+    const { error } = await db.storage.from(BUCKET).remove(l.slice(i, i + 100));
+    if (error) throw new Error("Purge du stockage « fin-mandat » : " + error.message);
+  }
+  await maj({ purge_fait: new Date().toISOString(), derniere_erreur: null });
+  await noter("purge", null, `${l.length} fichier(s) supprimé(s) (archives et sauvegarde finale, ${PURGE_JOURS} jours après la fin de mandat)`);
+  await auProprio("🗑️ Fin de mandat : copies supprimées", `<h2 style="margin:0 0 10px">🗑️ Copies supprimées</h2>
+    <p>Comme prévu, ${PURGE_JOURS} jours après la fin de mandat, les copies des archives et la sauvegarde finale ont été supprimées (${l.length} fichier(s)).</p>
+    <p>Le propriétaire de l'application ne conserve plus aucune donnée du Bureau étudiant. Les archives ont été remises à la présidente, à la secrétaire et au trésorier.</p>`);
+  return { purge: l.length };
 }
 
 // ---------------------------------------------------------------- étape planifiée
 async function tick() {
   const f = await etat();
+  if (f.statut === "termine") {
+    // Seule étape restante : la purge, 60 jours après la suppression.
+    if (f.purge_fait || !f.suppression_fait || Date.now() < new Date(f.suppression_fait).getTime() + PURGE_JOURS * 86400000) return { rien: true };
+    try { return await purge(); }
+    catch (e) {
+      const m = String((e as Error)?.message ?? e);
+      if (m !== f.derniere_erreur) await auProprio("⚠️ Fin de mandat : purge non faite", `<p>${esc(m)}</p><p>Elle sera retentée automatiquement toutes les 10 minutes.</p>`);
+      await maj({ derniere_erreur: m });
+      throw e;
+    }
+  }
   if (f.statut !== "programme") return { rien: true };
   const now = Date.now();
   if (f.en_cours && now - new Date(f.en_cours).getTime() < 9 * 60000) return { en_cours: true };
@@ -433,7 +464,8 @@ async function tick() {
         await noter("sauvegarde finale", null, `${s.lignes} ligne(s), ${mo(s.octets)}`);
         await auProprio("💾 Fin de mandat : sauvegarde finale", `<h2 style="margin:0 0 10px">💾 Sauvegarde finale</h2>
           <p>${s.lignes} ligne(s), chiffrées avec votre phrase secrète (${mo(s.octets)}). La suppression suit dans quelques minutes.</p>
-          ${l?.signedUrl ? `<p><a href="${l.signedUrl}">⬇ Télécharger la sauvegarde</a> (lien de 30 jours ; elle reste aussi dans l'espace Propriétaire).</p>` : ""}`);
+          ${l?.signedUrl ? `<p><a href="${l.signedUrl}">⬇ Télécharger la sauvegarde</a> (lien de 30 jours ; elle reste aussi dans l'espace Propriétaire).</p>` : ""}
+          <p>Elle sera supprimée automatiquement ${PURGE_JOURS} jours après la suppression des données, avec les copies des archives.</p>`);
         return { sauvegarde: true };
       }
       await suppression(f);
@@ -486,6 +518,7 @@ Deno.serve(async (req: Request) => {
     if (b.action === "renvoyer") {
       const f = await etat();
       if (!f.archives_envoye || !Array.isArray(f.destinataires)) return rep(req, { ok: false, erreur: "Les archives ne sont pas encore faites : rien à renvoyer." }, 400);
+      if (f.purge_fait) return rep(req, { ok: false, erreur: "Les copies des archives ont été supprimées " + PURGE_JOURS + " jours après la fin de mandat : rien à renvoyer." }, 400);
       const roles = new Set(((b.roles ?? []) as string[]).map(String));
       const dest = (f.destinataires as any[]).filter((d) => roles.has(d.role));
       if (!dest.length) return rep(req, { ok: false, erreur: "Choisissez au moins une personne." }, 400);
