@@ -13,6 +13,10 @@
 //     secrétariat, récapitulatif), envoyé à la secrétaire seule pour le transmettre à la suivante.
 //   - purge (05/12/2026) : 60 jours après la suppression, tout le stockage « fin-mandat » (copies des
 //     archives et sauvegarde finale) est supprimé : le propriétaire ne garde plus les données du BE.
+//   - confirmation (05/12/2026, v5) : rien n'est effacé tant que la présidente (à défaut la secrétaire)
+//     n'a pas confirmé la réception des archives (bouton du mail → page confirmer-archives.html,
+//     actions « confirmation_info » / « confirmer », jeton à usage unique dont seul le hash est en base).
+//     Rappel 3 jours après l'envoi, puis tous les 7 jours. Voir sql/2026-12-05_fin_mandat_confirmation_presidence.sql.
 //  Les mails au propriétaire partent avec l'expéditeur « Licence-BE » (seul admis après la passation).
 //  À déployer avec « Verify JWT » DÉSACTIVÉ.
 // =====================================================================
@@ -31,6 +35,10 @@ const PARTIE_MAX = 40 * 1024 * 1024;
 const LIEN_DUREE = 30 * 24 * 3600;
 const PURGE_JOURS = 60;   // = interval '60 days' dans fin_mandat_tick (sql/2026-12-05_fin_mandat_purge_60j.sql)
 const APP = "https://bojkuesat-ai.github.io/bureau-ca/";
+const PAGE_CONFIRMER = APP + "confirmer-archives.html";
+const RELANCE_PREMIERE = 3 * 86400000;   // = interval '3 days' dans fin_mandat_tick
+const RELANCE_ENSUITE = 7 * 86400000;    // = interval '7 days' dans fin_mandat_tick
+const CONSERVATION = "La loi impose de conserver la comptabilité et ses pièces justificatives pendant <b>7 ans</b> (10 ans pour les obligations fiscales et la TVA).";
 
 type Partie = { chemin: string; octets: number; fichiers: number };
 type Suivi = { parts: Partie[]; prochain: number; fini: boolean };
@@ -63,6 +71,12 @@ const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g,
 const jour = (d: string | Date) => new Date(d).toLocaleDateString("fr-BE", { timeZone: "Europe/Brussels", day: "2-digit", month: "2-digit", year: "numeric" });
 const quand = (d: string | Date) => new Date(d).toLocaleString("fr-BE", { timeZone: "Europe/Brussels", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const mo = (n: number) => (n / 1048576).toFixed(1).replace(".", ",") + " Mo";
+const hex = (u: Uint8Array) => Array.from(u).map((x) => x.toString(16).padStart(2, "0")).join("");
+async function sha256(s: string) { return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)))); }
+// Qui confirme la réception des archives : la présidente, à défaut la secrétaire.
+function roleConfirmation(dest: any[]): string {
+  return (dest ?? []).some((d) => d.role === "presidente") ? "presidente" : (dest ?? []).some((d) => d.role === "secretaire") ? "secretaire" : "";
+}
 
 async function etat() { const { data, error } = await db.from("fin_mandat").select("*").eq("id", 1).single(); if (error) throw new Error(error.message); return data as any; }
 async function maj(p: Record<string, unknown>) { const { error } = await db.from("fin_mandat").update({ ...p, maj_le: new Date().toISOString() }).eq("id", 1); if (error) throw new Error(error.message); }
@@ -98,7 +112,7 @@ function csv(lignes: any[]): string {
   const cols: string[] = [];
   for (const l of lignes) for (const k of Object.keys(l)) if (!cols.includes(k) && !COLONNES_MASQUEES.has(k)) cols.push(k);
   const cel = (v: unknown) => { if (v === null || v === undefined) return ""; const s = typeof v === "object" ? JSON.stringify(v) : String(v); return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  return "﻿" + [cols.join(";"), ...lignes.map((l) => cols.map((c) => cel(l[c])).join(";"))].join("\r\n");
+  return "\ufeff" + [cols.join(";"), ...lignes.map((l) => cols.map((c) => cel(l[c])).join(";"))].join("\r\n");
 }
 async function listerFichiers(bucket: string) {
   const out: { chemin: string; taille: number }[] = [];
@@ -150,7 +164,7 @@ async function partie(type: "ca" | "compta", dossier: string, date: string, suiv
       `Dossier « fichiers » : ${fichiers.length} fichier(s) (${mo(total)}) tels qu'ils étaient dans l'application`,
       type === "ca" ? "  (PV signés, documents, courriers signés… ; dossier de la secrétaire : fichiers/secretariat/, liste dans tableaux/ca_sec_dossier.csv)." : "  (justificatifs, factures, extraits…).",
       "Si l'archive est découpée en plusieurs parties (partie-1, partie-2…), les fichiers sont répartis entre elles : gardez-les toutes.", "",
-      type === "compta" ? "À conserver : la comptabilité et ses pièces doivent être gardées plusieurs années (obligation légale de l'ASBL)." :
+      type === "compta" ? "À conserver : la comptabilité et ses pièces justificatives doivent être gardées 7 ans (10 ans pour les obligations fiscales et la TVA) — obligation légale de l'ASBL." :
         "Les échanges confidentiels (soutien, médiation, messages privés) ne sont pas inclus.",
     ].join("\r\n")), { level: 6 }];
   }
@@ -308,23 +322,54 @@ function blocLiens(titre: string, l: { nom: string; url: string; octets: number 
   return `<h3 style="margin:16px 0 6px">${esc(titre)}</h3>` + l.map((x) => `<p style="margin:6px 0"><a href="${x.url}" style="background:#241c46;color:#fff;padding:9px 14px;border-radius:8px;text-decoration:none;display:inline-block">⬇ ${esc(x.nom)}</a> <span style="color:#777">${mo(x.octets)}</span></p>`).join("");
 }
 // Envoie les deux archives à une liste de destinataires (liens neufs de 30 jours).
-async function envoyerArchives(dest: any[], f: any, motif: string) {
+// La personne qui confirme la réception (présidente, à défaut secrétaire) reçoit en plus le bouton de confirmation.
+async function envoyerArchives(dest: any[], f: any, motif: string, rappel = false) {
   const lCa = await liens(f.archives?.ca?.parts ?? []), lCo = await liens(f.archives?.compta?.parts ?? []);
   const exp = new Date(Date.now() + LIEN_DUREE * 1000);
+  const conf = roleConfirmation(f.destinataires ?? dest);
   const res: { nom: string; email: string; ok: boolean; err: string }[] = [];
   for (const d of dest) {
-    const corps = `<h2 style="margin:0 0 10px">📦 Archives de fin de mandat</h2><p>Bonjour ${esc(String(d.nom ?? "").split(" ")[0])},</p>
+    let bloc = "";
+    if (f.reception_confirmee) bloc = `<p style="color:#1f6a4a">✅ La réception des archives a été confirmée le ${quand(f.reception_confirmee)}.</p>`;
+    else if (d.role === conf) {
+      const j = hex(crypto.getRandomValues(new Uint8Array(32)));
+      await maj({ reception_jeton_hash: await sha256(j) });   // un seul lien valable : le plus récent
+      bloc = `<div style="background:#eef7f1;border:1px solid #9cc9ae;border-radius:10px;padding:12px 14px;margin:16px 0">
+        <b>Après le téléchargement : confirmez la réception.</b> <b>Rien ne sera supprimé tant que vous n'aurez pas confirmé</b> avoir reçu et conservé ces archives.
+        <p style="margin:10px 0 0"><a href="${PAGE_CONFIRMER}#j=${j}" style="background:#1f6a4a;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;display:inline-block;font-weight:bold">✅ Confirmer la réception des archives</a></p>
+        <p style="margin:8px 0 0;font-size:13px;color:#555">Ce bouton est personnel : ne transférez pas ce mail.</p></div>`;
+    } else bloc = `<p>La ${conf === "secretaire" ? "secrétaire" : "présidente"} confirmera la réception des archives : rien n'est supprimé avant cette confirmation.</p>`;
+    const corps = `<h2 style="margin:0 0 10px">${rappel ? "🔔 Rappel — " : "📦 "}Archives de fin de mandat</h2><p>Bonjour ${esc(String(d.nom ?? "").split(" ")[0])},</p>
+      ${rappel ? `<p><b>La réception des archives n'a pas encore été confirmée.</b> Voici des liens neufs.</p>` : ""}
       <p>Le mandat du CA se termine : en tant que <b>${esc(d.libelle ?? "")}</b>, vous recevez les <b>archives du CA</b> et la <b>comptabilité de la Caisse</b>.
-      Le <b>${jour(f.suppression_le)}</b>, les comptes et toutes les données des applications seront supprimés : <b>téléchargez et conservez ces fichiers</b>.</p>
+      À partir du <b>${jour(f.suppression_le)}</b>, et seulement après la confirmation de la réception, les comptes et toutes les données des applications seront supprimés : <b>téléchargez et conservez ces fichiers</b>.</p>
       ${blocLiens("Archives du CA (PV, documents, votes, budgets, courriers…)", lCa)}
       ${blocLiens("Comptabilité de la Caisse (demandes, dépenses, recettes, justificatifs…)", lCo)}
-      <p style="color:#a33"><b>Liens valables jusqu'au ${jour(exp)}.</b> La comptabilité et ses pièces doivent être conservées plusieurs années.</p>
+      <p style="color:#a33"><b>Liens valables jusqu'au ${jour(exp)}.</b> ${CONSERVATION} Gardez ces fichiers en lieu sûr.</p>
+      ${bloc}
       <p style="color:#777;font-size:13px">Chaque archive contient un fichier LISEZMOI.txt. Les tableaux s'ouvrent dans Excel ou LibreOffice.</p>`;
-    const e = await mail(d.email, "📦 Archives du CA et comptabilité de la Caisse — fin de mandat", corps, "Bureau étudiant");
+    const e = await mail(d.email, rappel ? "🔔 Rappel — confirmez la réception des archives de fin de mandat" : "📦 Archives du CA et comptabilité de la Caisse — fin de mandat", corps, "Bureau étudiant");
     res.push({ nom: d.nom, email: d.email, ok: !e, err: e });
     await noter(motif, `${d.libelle} — ${d.nom} <${d.email}>`, e ? "échec : " + e : "envoyé (liens 30 jours)");
   }
   return res;
+}
+
+// ---------------------------------------------------------------- rappel de confirmation
+async function relancerReception(f: any) {
+  const conf = roleConfirmation(f.destinataires ?? []);
+  const dest = ((f.destinataires ?? []) as any[]).filter((d) => d.role === conf);
+  await maj({ relance_reception: new Date().toISOString() });
+  if (!dest.length) {
+    await auProprio("⚠️ Fin de mandat : personne pour confirmer la réception", `<p>Aucune présidente ni secrétaire parmi les destinataires des archives : la réception ne peut pas être confirmée, donc <b>rien ne sera supprimé</b>.</p>
+      <p>Corrigez les fonctions dans l'Espace CA, puis reprogrammez la date des archives dans l'espace Propriétaire › Fin de mandat.</p>`);
+    return;
+  }
+  const res = await envoyerArchives(dest, f, "rappel confirmation", true);
+  await auProprio("🔔 Fin de mandat : réception pas encore confirmée", `<h2 style="margin:0 0 10px">🔔 Réception pas encore confirmée</h2>
+    <p>Les archives ont été envoyées le ${quand(f.archives_envoye)}, mais leur réception n'a pas encore été confirmée. <b>Rien n'est supprimé</b> tant que ce n'est pas fait.</p>
+    <ul>${res.map((x) => `<li>Rappel à ${esc(x.nom)} &lt;${esc(x.email)}&gt; : ${x.ok ? "✅ envoyé" : "❌ " + esc(x.err)}</li>`).join("")}</ul>
+    <p>Prochain rappel dans 7 jours.</p>`);
 }
 
 // ---------------------------------------------------------------- sauvegarde chiffrée
@@ -440,7 +485,7 @@ async function tick() {
         if (!s.fini) { A[t] = t === "secretaire" ? await partieSec("archives", date, s) : await partie(t, "archives", date, s); await maj({ archives: A, derniere_erreur: null }); return { partie: t }; }
       }
       const dest = (await db.rpc("fin_mandat_destinataires")).data as any[] ?? [];
-      const res = await envoyerArchives(dest, { ...f, archives: A }, "archives");
+      const res = await envoyerArchives(dest, { ...f, archives: A, destinataires: dest }, "archives");
       // Dossier de la secrétaire : à la ou aux secrétaires (droits du CA), sinon au secrétariat des destinataires.
       const vus = new Set<string>(), dSec: any[] = [];
       for (const m of await secretaires()) { const e = String(m.email).toLowerCase(); if (!vus.has(e)) { vus.add(e); dSec.push({ nom: `${m.prenom ?? ""} ${m.nom ?? ""}`.trim(), email: m.email }); } }
@@ -452,11 +497,17 @@ async function tick() {
       await maj({ archives_envoye: new Date().toISOString(), destinataires: dest, derniere_erreur: null });
       await auProprio("📦 Fin de mandat : archives envoyées", `<h2 style="margin:0 0 10px">📦 Archives envoyées</h2>
         <ul>${res.map((x) => `<li>${esc(x.nom)} &lt;${esc(x.email)}&gt; : ${x.ok ? "✅ envoyé" : "❌ " + esc(x.err)}</li>`).join("") || "<li>❌ Aucun destinataire trouvé (présidente, secrétaire, trésorier)</li>"}</ul>
-        <p>Copies gardées dans votre <b>espace Propriétaire › Fin de mandat</b> (bouton « Renvoyer »). Suppression prévue le <b>${quand(f.suppression_le)}</b>.</p>`);
+        <p>Copies gardées dans votre <b>espace Propriétaire › Fin de mandat</b> (bouton « Renvoyer »). Suppression prévue le <b>${quand(f.suppression_le)}</b>, <b>seulement après la confirmation de la réception</b> par la ${roleConfirmation(dest) === "secretaire" ? "secrétaire" : "présidente"} (rappel 3 jours après l'envoi, puis toutes les semaines).</p>`);
       return { archives: "envoyées" };
     }
-    // 2. Jour J : sauvegarde finale, puis suppression.
-    if (now >= new Date(f.suppression_le).getTime() && !f.suppression_fait && f.archives_envoye) {
+    // 1 bis. Réception pas encore confirmée : rappel (3 jours après l'envoi, puis tous les 7 jours).
+    if (f.archives_envoye && !f.reception_confirmee &&
+        now >= (f.relance_reception ? new Date(f.relance_reception).getTime() + RELANCE_ENSUITE : new Date(f.archives_envoye).getTime() + RELANCE_PREMIERE)) {
+      await relancerReception(f);
+      return { rappel: true };
+    }
+    // 2. Jour J : sauvegarde finale, puis suppression — seulement après la confirmation de la réception.
+    if (now >= new Date(f.suppression_le).getTime() && !f.suppression_fait && f.archives_envoye && f.reception_confirmee) {
       if (!f.sauvegarde) {
         const s = await sauvegardeFinale();
         await maj({ sauvegarde: s, derniere_erreur: null });
@@ -474,7 +525,7 @@ async function tick() {
     return { rien: true };
   } catch (e) {
     const m = String((e as Error)?.message ?? e);
-    if (m !== f.derniere_erreur) await auProprio("⚠️ Fin de mandat : problème", `<h2 style="margin:0 0 10px">⚠️ Problème pendant la fin de mandat</h2><p>${esc(m)}</p><p>L'étape sera retentée automatiquement toutes les 10 minutes. Rien n'est supprimé tant que les archives et la sauvegarde ne sont pas faites.</p>`);
+    if (m !== f.derniere_erreur) await auProprio("⚠️ Fin de mandat : problème", `<h2 style="margin:0 0 10px">⚠️ Problème pendant la fin de mandat</h2><p>${esc(m)}</p><p>L'étape sera retentée automatiquement toutes les 10 minutes. Rien n'est supprimé tant que les archives et la sauvegarde ne sont pas faites et que la réception n'est pas confirmée.</p>`);
     await maj({ derniere_erreur: m });
     throw e;
   } finally {
@@ -499,6 +550,29 @@ Deno.serve(async (req: Request) => {
       // deno-lint-ignore no-explicit-any
       (globalThis as any).EdgeRuntime?.waitUntil?.(travail);
       return rep(req, { ok: true, lance: true }, 202);
+    }
+    // Confirmation de la réception des archives (page confirmer-archives.html, sans connexion, jeton à usage unique).
+    if (b.action === "confirmation_info" || b.action === "confirmer") {
+      const j = String(b.j ?? "").trim().toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(j)) return rep(req, { ok: false, erreur: "Lien incomplet ou modifié : ouvrez le bouton du mail, sans le modifier." }, 400);
+      const f = await etat();
+      if (f.reception_confirmee) return rep(req, { ok: true, deja: true, le: f.reception_confirmee, par: f.reception_par ?? "" });
+      if (!f.reception_jeton_hash || (await sha256(j)) !== f.reception_jeton_hash)
+        return rep(req, { ok: false, erreur: "Ce lien n'est plus valable : utilisez le bouton du mail le plus récent." }, 403);
+      const conf = roleConfirmation(f.destinataires ?? []);
+      const p = ((f.destinataires ?? []) as any[]).find((d) => d.role === conf) ?? {};
+      if (b.action === "confirmation_info")
+        return rep(req, { ok: true, nom: p.nom ?? "", libelle: p.libelle ?? "", archives_envoye: f.archives_envoye, suppression_le: f.suppression_le });
+      if (b.lu !== true) return rep(req, { ok: false, erreur: "Cochez d'abord la case de confirmation." }, 400);
+      const le = new Date().toISOString(), par = `${p.libelle ?? ""} — ${p.nom ?? ""} <${p.email ?? ""}>`;
+      await maj({ reception_confirmee: le, reception_par: par, reception_jeton_hash: null });
+      await noter("confirmation", par, "réception des archives confirmée");
+      if (p.email) await mail(p.email, "✅ Réception des archives confirmée", `<h2 style="margin:0 0 10px">✅ Réception confirmée</h2>
+        <p>Bonjour ${esc(String(p.nom ?? "").split(" ")[0])},</p><p>Vous avez confirmé le <b>${quand(le)}</b> avoir reçu et conservé les archives du CA et la comptabilité de la Caisse.</p>
+        <p>${CONSERVATION}</p><p>Merci !</p>`, "Bureau étudiant");
+      await auProprio("✅ Fin de mandat : réception des archives confirmée", `<h2 style="margin:0 0 10px">✅ Réception confirmée</h2>
+        <p>${esc(par)} a confirmé le ${quand(le)} avoir reçu les archives. La suppression aura lieu comme prévu le <b>${quand(f.suppression_le)}</b> (ou au prochain passage si cette date est passée).</p>`);
+      return rep(req, { ok: true, le, par });
     }
     // Propriétaire connecté (avec son code de double authentification).
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");

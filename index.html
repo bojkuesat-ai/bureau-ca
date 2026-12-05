@@ -906,7 +906,7 @@ function modaleInfo(texte, titre){
   document.addEventListener("keydown",function k(e){ if(e.key==="Escape"||e.key==="Enter"){ fermer(); document.removeEventListener("keydown",k); } });
 }
 try{ window.alert = function(m){ modaleInfo(String(m==null?"":m)); }; }catch(_){ }
-const CA_VERSION="2026-11-25 · Transparence, CES, Messages : réglages du propriétaire";
+const CA_VERSION="2026-12-05 · Fin de mandat : confirmation de la présidence, notice RGPD";
 /* Confirmation maison. Asynchrone : les actions du menu sont deja async,
    on peut donc attendre la reponse sans figer la page comme le fait confirm(). */
 /* Saisie libre dans une fenetre maison. Renvoie le texte, ou null si annule. */
@@ -5512,7 +5512,7 @@ function tabAgendaCoopte(){
 function tabRgpdCoopte(){
   return `<div class="compose">
     <h3 class="serif">Vos donn\u00e9es</h3>
-    <p style="color:var(--ink-soft);font-size:13px;margin:0 0 8px">L'application conserve votre nom, votre adresse e-mail et les contributions que vous d\u00e9posez. Vos connexions (date, application, type d'appareil) sont enregistrées pendant 12 mois dans le journal de sécurité, consultable uniquement par le propriétaire et l'Admin. Vous pouvez en r\u00e9cup\u00e9rer une copie ou demander leur suppression \u00e0 tout moment.</p>
+    <p style="color:var(--ink-soft);font-size:13px;margin:0 0 8px">L'application conserve votre nom, votre adresse e-mail et les contributions que vous d\u00e9posez. Vos connexions (date, application, type d'appareil) sont enregistrées pendant 12 mois dans le journal de sécurité, consultable uniquement par le propriétaire et l'Admin. Quand vous envoyez un mail depuis l'application, l'adresse IP de l'envoi est aussi enregistrée dans le journal des envois (protection contre les abus), puis supprimée après 90 jours. Vous pouvez en r\u00e9cup\u00e9rer une copie ou demander leur suppression \u00e0 tout moment.</p>
     <div class="row-btn">
       <button class="btn ghost" data-action="rgpd-export-moi">T\u00e9l\u00e9charger mes donn\u00e9es</button>
       <button class="btn ghost" data-action="rgpd-suppr-moi">Demander la suppression de mes donn\u00e9es</button>
@@ -5757,7 +5757,7 @@ function tabRgpd(){
   const estProprio=!!(S.session&&S.session.role==="owner");
   return `<div class="compose">
     <h3 class="serif">Vos donn\u00e9es</h3>
-    <p style="color:var(--ink-soft);font-size:13px;margin:0 0 8px"><b>Journal de sécurité :</b> pour protéger l'association, vos connexions (date, application, type d'appareil), les onglets ouverts et vos actions sur le CA, la Caisse et la Billetterie sont enregistrés pendant <b>12 mois</b>, puis supprimés automatiquement. Seul le propriétaire de l'application peut les consulter. Le contenu du soutien psychologique, de la médiation, de la CES, les bilans moraux et le choix de vos votes ne sont jamais enregistrés.</p>
+    <p style="color:var(--ink-soft);font-size:13px;margin:0 0 8px"><b>Journal de sécurité :</b> pour protéger l'association, vos connexions (date, application, type d'appareil), les onglets ouverts et vos actions sur le CA, la Caisse et la Billetterie sont enregistrés pendant <b>12 mois</b>, puis supprimés automatiquement. Le propriétaire de l'application et l'Admin peuvent les consulter. Quand vous envoyez un mail depuis l'application, l'adresse IP de l'envoi est aussi enregistrée dans le journal des envois (protection contre les abus), puis supprimée après <b>90 jours</b>. Le contenu du soutien psychologique, de la médiation, de la CES, les bilans moraux et le choix de vos votes ne sont jamais enregistrés.</p>
     <p style="color:var(--ink-soft);font-size:13px;margin:0 0 8px">Vous pouvez r\u00e9cup\u00e9rer \u00e0 tout moment une copie de tout ce que l'application conserve \u00e0 votre sujet, ou demander sa suppression.</p>
     <div class="row-btn">
       <button class="btn ghost" data-action="rgpd-export-moi">T\u00e9l\u00e9charger mes donn\u00e9es</button>
@@ -11146,11 +11146,15 @@ function carteFinMandat(){
   const envois=(E.envois||[]).slice(0,12).map(x=>`<li>${esc(new Date(x.le).toLocaleString("fr-BE"))} — <b>${esc(x.quoi)}</b>${x.a?" · "+esc(x.a):""}${x.detail?" · "+esc(x.detail):""}</li>`).join("");
   return `<div class="card2" style="border-left:4px solid ${fait?"#1f6a4a":annule?"var(--slate)":"var(--red)"}">
     <h3 class="serif" style="margin-top:0">📅 Fin de mandat ${fait?`<span class="badge ok">faite</span>`:annule?`<span class="badge">annulée</span>`:`<span class="badge open">programmée</span>`}</h3>
-    <p class="du" style="margin:0 0 8px">À la date de suppression, <b>tout est vidé</b> (comptes sauf le vôtre, données du CA et de la Caisse, fichiers, registre des signatures, Transparence, journaux). Restent : votre compte, les réglages techniques et ces copies.</p>
+    <p class="du" style="margin:0 0 8px">À la date de suppression, <b>et seulement après la confirmation de la réception des archives par la présidente</b> (à défaut la secrétaire), <b>tout est vidé</b> (comptes sauf le vôtre, données du CA et de la Caisse, fichiers, registre des signatures, Transparence, journaux). Restent : votre compte, les réglages techniques et ces copies.</p>
     ${etape(!!E.prevenance_fait,"1. Prévenance de tous les membres",E.prevenance_le,E.prevenance_fait?"envoyée le "+esc(fmQuand(E.prevenance_fait)):"")}
     ${etape(!!E.archives_envoye,"2. Archives du CA + comptabilité de la Caisse",E.archives_le,
       (E.archives_envoye?"envoyées le "+esc(fmQuand(E.archives_envoye))+"<br>":"à la présidente, la secrétaire et le trésorier en fonction ce jour-là (liens de 30 jours)<br>")+(partsTxt("ca")?"CA : "+partsTxt("ca")+" · Caisse : "+(partsTxt("compta")||"—")+" · Dossier de la secrétaire : "+(partsTxt("secretaire")||"—")+"<br>":"")+dest
       +"<br><span class=\"du\">+ le <b>dossier de la secrétaire</b> (zip séparé) à la secrétaire seule, à transmettre à la nouvelle secrétaire.</span>")}
+    <div style="display:flex;gap:9px;align-items:flex-start;margin:7px 0"><span style="font-size:16px">${E.reception_confirmee?"✅":annule?"⏸":"⏳"}</span>
+    <div><b>2 bis. Réception des archives confirmée par la présidence</b>${E.reception_confirmee?" — "+esc(fmQuand(E.reception_confirmee)):""}<div class="du" style="margin:2px 0 0">${E.reception_confirmee
+      ?(E.reception_par?"par "+esc(E.reception_par):"")
+      :"Bouton dans le mail des archives. <b>Rien n'est supprimé tant que ce n'est pas confirmé</b> (rappel 3 jours après l'envoi, puis toutes les semaines)."+(E.relance_reception?"<br>Dernier rappel : "+esc(fmQuand(E.relance_reception)):"")}</div></div></div>
     ${etape(!!E.suppression_fait,"3. Sauvegarde finale chiffrée, puis suppression",E.suppression_le,
       (E.sauvegarde?"sauvegarde faite le "+esc(fmQuand(E.sauvegarde.le))+"<br>":"")+(E.rapport?esc(JSON.stringify(E.rapport)):"")+(F.phrase===false?`<span style="color:var(--red)">⚠ Phrase secrète des sauvegardes absente : la sauvegarde finale (et donc la suppression) sera bloquée.</span>`:""))}
     ${E.derniere_erreur?`<p class="du" style="color:var(--red)">⚠ Dernier problème : ${esc(E.derniere_erreur)} (nouvel essai toutes les 10 minutes)</p>`:""}

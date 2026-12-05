@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Confirmer la réception des archives</title>
+<!-- Fin de mandat (05/12/2026) : la présidente (à défaut la secrétaire) confirme avoir reçu et conservé
+     les archives. Tant que ce n'est pas fait, rien n'est supprimé. Lien personnel reçu par mail,
+     jeton dans le fragment #j=… (jamais envoyé dans l'adresse au serveur). Serveur : fonction Edge
+     « fin-mandat », actions « confirmation_info » et « confirmer ». -->
+<style>
+  :root{--ink:#1a1a2e;--muted:#666;--accent:#1f6a4a;--red:#a33;--ok:#1f6a4a}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f3f1f8;color:var(--ink);line-height:1.5}
+  main{max-width:620px;margin:0 auto;padding:28px 18px 60px}
+  .card{background:#fff;border-radius:14px;padding:24px 22px;box-shadow:0 2px 14px rgba(36,28,70,.08)}
+  .sur{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+  h1{font-size:21px;margin:0 0 16px}
+  ul{padding-left:22px} li{margin:6px 0}
+  .cb{display:flex;gap:10px;align-items:flex-start;margin-top:18px}
+  .cb input{margin-top:4px;width:18px;height:18px;flex:none}
+  button{margin-top:18px;width:100%;padding:14px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:16px;font-weight:bold;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  .err{color:var(--red);margin-top:12px}
+  .ok{color:var(--ok)}
+  .petit{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main><div class="card" id="zone"><p>Chargement…</p></div></main>
+<script>
+(function(){
+  "use strict";
+  var FN="https://mlgzdfyqjhvyubrywuim.supabase.co/functions/v1/fin-mandat";
+  var CLE="sb_publishable_xoVRiE99YOepw-sb5Tmtcg_SJ3VE_0s";
+  var zone=document.getElementById("zone");
+  var j=(new URLSearchParams(location.hash.slice(1))).get("j")||"";
+  function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+  function date(ts){ return ts?new Date(ts).toLocaleString("fr-BE",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}):""; }
+  function appel(corps){
+    return fetch(FN,{method:"POST",headers:{"Content-Type":"application/json","apikey":CLE,"Authorization":"Bearer "+CLE},body:JSON.stringify(corps)})
+      .then(function(r){return r.json().catch(function(){return {ok:false,erreur:"Réponse illisible du serveur ("+r.status+")."};});})
+      .catch(function(){return {ok:false,erreur:"Connexion impossible. Réessayez."};});
+  }
+  function fini(le,par){
+    zone.innerHTML='<p class="sur">Bureau Étudiant – Fin de mandat</p><h1 class="ok">Réception confirmée</h1>'
+      +'<p>La réception des archives a été confirmée'+(le?' le <b>'+esc(date(le))+'</b>':'')+(par?' par '+esc(par):'')+'.</p>'
+      +'<p>La loi impose de conserver la comptabilité et ses pièces justificatives pendant <b>7 ans</b> (10 ans pour les obligations fiscales et la TVA) : gardez les fichiers en lieu sûr.</p>'
+      +'<p class="petit">Vous pouvez fermer cette page.</p>';
+  }
+  if(!j){ zone.innerHTML='<h1>Lien incomplet</h1><p>Ouvrez le bouton reçu par mail, sans le modifier.</p>'; return; }
+  history.replaceState(null,"",location.pathname); // retire le jeton de la barre d'adresse
+  appel({action:"confirmation_info",j:j}).then(function(d){
+    if(!d.ok){ zone.innerHTML='<h1>Lien non valable</h1><p>'+esc(d.erreur||"Ce lien n'est pas valable.")+'</p>'; return; }
+    if(d.deja){ fini(d.le,d.par); return; }
+    zone.innerHTML='<p class="sur">Bureau Étudiant – Fin de mandat</p><h1>Confirmer la réception des archives</h1>'
+      +'<p>Bonjour '+esc(String(d.nom||"").split(" ")[0])+',</p>'
+      +'<p>En tant que <b>'+esc(d.libelle||"")+'</b>, vous avez reçu par mail'+(d.archives_envoye?' le '+esc(date(d.archives_envoye)):'')+' les <b>archives du CA</b> et la <b>comptabilité de la Caisse</b>.</p>'
+      +'<ul><li>Téléchargez tous les fichiers du mail (toutes les parties) et vérifiez qu\'ils s\'ouvrent.</li>'
+      +'<li>Conservez-les en lieu sûr : la loi impose de garder la comptabilité et ses pièces <b>7 ans</b> (10 ans en fiscal et TVA).</li>'
+      +'<li><b>Rien ne sera supprimé tant que vous n\'aurez pas confirmé.</b> Après votre confirmation, les données des applications seront supprimées à partir du '+esc(date(d.suppression_le))+'.</li></ul>'
+      +'<label class="cb"><input type="checkbox" id="lu"> <span>J\'ai téléchargé les archives et je les conserve.</span></label>'
+      +'<button id="go" disabled>Confirmer la réception</button><div class="err" id="err"></div>';
+    var lu=document.getElementById("lu"), go=document.getElementById("go"), err=document.getElementById("err");
+    lu.addEventListener("change",function(){ go.disabled=!lu.checked; });
+    go.addEventListener("click",function(){
+      go.disabled=true; go.textContent="Confirmation en cours…"; err.textContent="";
+      appel({action:"confirmer",j:j,lu:lu.checked}).then(function(r){
+        if(r.ok){ fini(r.le,r.par); return; }
+        err.textContent=r.erreur||"Confirmation impossible."; go.textContent="Confirmer la réception"; go.disabled=!lu.checked;
+      });
+    });
+  });
+})();
+</script>
+</body>
+</html>

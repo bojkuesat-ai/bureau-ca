@@ -1,6 +1,6 @@
 # CONTEXTE — à lire en premier (nouvelle conversation)
 
-Dernière mise à jour : 29/11/2026 (16 h 30). **Commencer par la section 12** (état au 29/11 et points ouverts).
+Dernière mise à jour : 05/12/2026 (16 h). **Commencer par la section 12** (état au 29/11 et points ouverts).
 Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de passe).
 
 ## 1. Règles de travail (préférences du propriétaire, Esat)
@@ -138,6 +138,7 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 - **01/07/2027 00 h** : sauvegarde finale chiffrée, puis **tout est vidé** (comptes sauf le propriétaire, données CA + Caisse + Billetterie, fichiers, registre des signatures, Transparence, journaux). Mail d'adieu, rapport au propriétaire.
 - Rien n'est supprimé sans archives envoyées **et** sauvegarde faite. Tâche `fin-mandat` (10 min), fonction Edge `fin-mandat`, SQL `fin_mandat_*`.
 - **Purge à J + 60 jours** (05/12/2026, `sql/2026-12-05_fin_mandat_purge_60j.sql`, `fin-mandat` v4) : copies des archives et sauvegarde finale supprimées du stockage `fin-mandat` ; le propriétaire ne garde plus les données du BE. Colonne `fin_mandat.purge_fait`.
+- **Confirmation de la présidence** (05/12/2026, `sql/2026-12-05_fin_mandat_confirmation_presidence.sql`, `fin-mandat` **v5**, page `confirmer-archives.html`) : rien n'est effacé (ni sauvegarde finale ni vidage) tant que la présidente (à défaut la secrétaire) n'a pas confirmé la réception des archives via le bouton de son mail (jeton à usage unique, `#j=…`, seul le hash en base : `fin_mandat.reception_jeton_hash`). Colonnes `reception_confirmee`, `reception_par`, `relance_reception`. Rappel 3 jours après l'envoi puis tous les 7 jours (liens neufs). `fin_mandat_vider` refuse sans confirmation ; `fin_mandat_regler` remet la confirmation à zéro si les archives sont reprogrammées ; `fin_mandat_etat` ne renvoie jamais le hash. Mails : obligation légale de conservation **7 ans** (10 ans fiscal / TVA). Espace Propriétaire : étape « 2 bis ».
 - **Toute nouvelle table de réglages à garder doit être ajoutée à `fin_mandat_garder`**, sinon elle sera vidée.
 - À faire par Esat : cliquer « Aperçu » pour vérifier le contenu des zips (pas encore testé en réel).
 
@@ -153,7 +154,7 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 ## 10 quater. Journal et Transparence (15/11)
 
 - Les connexions et actions du propriétaire (`owner` et `proprietaire`) ne sont **jamais** enregistrées ni visibles par l'Admin ; Transparence n'affiche plus de liste de connexions.
-- À corriger si Esat le veut : la page RGPD du CA dit que seul « le propriétaire » consulte le journal (en réalité l'Admin aussi).
+- Corrigé le 05/12/2026 : la page RGPD du CA dit « le propriétaire et l'Admin » ; elle mentionne aussi l'adresse IP enregistrée dans `mail_envois` (purge 90 jours, tâche `mail-purge`).
 
 ## 11. Idées restantes (pas demandées pour l'instant)
 
@@ -206,6 +207,7 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
 - 25/11/2026 : dossier de la secrétaire — la secrétaire (et le propriétaire) peut **retirer** (✕) ou **modifier** (✎ nom affiché + note) les éléments automatiques **dans le dossier seulement** ; les originaux (PV, réunions, courriers, Documents) ne changent jamais. « Afficher les éléments retirés » → « Remettre ». Les retirés ne vont pas dans le ZIP. Table `ca_sec_auto` (clé `pv:`, `doc:`, `reu:`, `cour:`), `sql/2026-11-25_dossier_secretaire_auto.sql`.
 - 25/11/2026 : dossier de la secrétaire — **recherche + filtres** (texte, rubrique, année, déposant), **aperçu** PDF / image dans l'app (`secdApercu`), **glisser-déposer** + bouton 📷 Photo, bouton **« 📁 Dossier secrétaire »** sur chaque document de l'onglet Documents (copie du fichier), **corbeille 30 jours** (`supprime_le`, RPC `sec_dossier_corbeille`, `sql/2026-11-25_dossier_secretaire_corbeille.sql` ; restauration ou suppression définitive ; purge automatique par l'app après 30 jours).
 - 25/11/2026 : **fin de mandat — dossier de la secrétaire** (fonction `fin-mandat` v3) : 3e zip `dossier-secretaire-…` (même rangement que le bouton ZIP du dossier, construit par `secPlan()` / `partieSec()`), le 24/06/2027 envoyé **à la secrétaire seule** (`ca_meta.secretaires`, sinon secrétariat de `fin_mandat_destinataires`) pour le transmettre à la nouvelle secrétaire (liens 30 jours). Copie dans Propriétaire › Fin de mandat ; « Renvoyer » (case secrétariat) renvoie aussi ce zip ; « Aperçu » le fabrique aussi. Corbeille et éléments retirés exclus, noms modifiés repris.
+- 05/12/2026 : **page d'erreur** (`sql/2026-12-05_page_erreur_alerte.sql`) : déclencheur `zz_erreur_alerte` sur `ca_meta` (erreur_ca / erreur_caisse / erreur_billets) → à chaque activation, changement de code ou désactivation : mail « Sécurité-BE » à la présidence et au secrétariat (`fin_mandat_destinataires()`) + ligne dans `ca_audit` (membre_id vide, donc visible par l'Admin, même si c'est le propriétaire). La page d'erreur elle-même est inchangée.
 - 05/12/2026 : **données personnelles** — noms et détails personnels des autres membres retirés de ce fichier (remplacés par leur fonction ou par la table concernée). L'historique Git n'est pas réécrit.
 - 05/12/2026 : **sécurité** — `send-email` v25 : les comptes Firebase de l'ancienne app QR (projet be-events-13c5c) ne peuvent plus envoyer de mails (le compte partagé scan@qrentry.app, mot de passe visible dans le dépôt public qr-verification, est aussi **désactivé** dans Firebase). Journal mail_envois : 0 envoi par un compte Firebase depuis le 23/10/2026. Fin de mandat : purge J + 60 jours (voir section 10).
 - 25/11/2026 : **onglet Transparence désactivé par défaut**. Réglage « Onglet Transparence » dans l'espace Propriétaire (au-dessus des modules en option) → `proprio_config.transparence_actif`, via `proprio_reglages({transparence})` ; `app_etat` renvoie `transparence`. Le bandeau Transparence de la Caisse (après passation) n'est pas concerné. `sql/2026-11-25_transparence_reglage.sql`.
