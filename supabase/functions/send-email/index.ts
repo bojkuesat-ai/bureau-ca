@@ -7,16 +7,17 @@ import { createClient } from "npm:@supabase/supabase-js@2.115.0";
    pour envoyer. Trois niveaux :
    - SERVEUR : clé secrète Supabase, ou code secret interne de la base
      (en-tête x-cron-secret) → aucune limite ;
-   - MEMBRE : membre actif du CA, compte Caisse approuvé, ou responsable de
-     l'app QR (compte Firebase avec mot de passe, projet be-events-13c5c)
+   - MEMBRE : membre actif du CA ou compte Caisse approuvé
      → 500 destinataires par heure (le propriétaire : sans limite) ;
+     (05/12/2026 : les comptes Firebase de l'ancienne app QR, projet be-events-13c5c,
+     ne sont plus acceptés ; l'app QR est retirée et la billetterie passe par Supabase.)
    - ANONYME : tout le reste → UNIQUEMENT les gabarits serveur (contenu fixé),
      1 destinataire par appel, 30 par heure et par adresse IP (un wifi partagé
      sert plusieurs étudiants), 3 par heure vers une même adresse (30 pour les
      alertes à l'équipe), 2000 par heure au total. Plus de HTML libre dès que
      ANON_HTML_TOLERE passe à false.
    À déployer avec « Verify JWT » DÉSACTIVÉ : le contrôle est fait ici (le contrôle
-   automatique refusait la clé secrète des autres fonctions et les jetons Firebase).
+   automatique refusait la clé secrète des autres fonctions).
    Chaque envoi est noté dans mail_envois (sans le contenu) ; une rafale de
    refus déclenche une alerte au propriétaire.
    ========================================================================== */
@@ -35,36 +36,6 @@ const MODELES_EQUIPE = new Set(["inscription_alerte_equipe"]);
    n'est pas arrêté par CORS : c'est le contrôle de l'appelant ci-dessous qui compte. */
 const ORIGINES = ["https://bojkuesat-ai.github.io", "https://bureauetuidant.xyz", "https://www.bureauetuidant.xyz",
   ...(Deno.env.get("MAIL_ORIGINES") ?? "").split(",").map((s) => s.trim()).filter(Boolean)];
-/* App QR (qr-verification) : ses responsables sont connectés via Firebase. */
-const FIREBASE_PROJET = Deno.env.get("FIREBASE_PROJET") || "be-events-13c5c";
-const FIREBASE_JWKS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
-let jwksCache: { cles: JsonWebKey[]; t: number } = { cles: [], t: 0 };
-const b64uDecode = (s: string) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
-async function clesFirebase(): Promise<JsonWebKey[]> {
-  if (jwksCache.cles.length && Date.now() - jwksCache.t < 3600000) return jwksCache.cles;
-  try { const r = await fetch(FIREBASE_JWKS); const j = await r.json(); if (Array.isArray(j?.keys)) jwksCache = { cles: j.keys, t: Date.now() }; } catch (_) { /* on garde l'ancien cache */ }
-  return jwksCache.cles;
-}
-/* Vérifie un jeton d'identité Firebase (RS256) : signature, projet, expiration,
-   et compte avec mot de passe (les comptes anonymes de la page d'inscription
-   publique ne comptent pas). Renvoie l'identifiant du compte, ou null. */
-async function verifierFirebase(jeton: string): Promise<string | null> {
-  try {
-    const [h, p, sig] = jeton.split(".");
-    const head = JSON.parse(new TextDecoder().decode(b64uDecode(h)));
-    const corps = JSON.parse(new TextDecoder().decode(b64uDecode(p)));
-    if (head.alg !== "RS256" || !head.kid) return null;
-    const now = Math.floor(Date.now() / 1000);
-    if (corps.iss !== "https://securetoken.google.com/" + FIREBASE_PROJET || corps.aud !== FIREBASE_PROJET) return null;
-    if (typeof corps.exp !== "number" || corps.exp < now || (typeof corps.iat === "number" && corps.iat > now + 300)) return null;
-    if (corps.firebase?.sign_in_provider !== "password" || !corps.email || !corps.sub) return null;
-    const jwk = (await clesFirebase()).find((k: any) => k.kid === head.kid);
-    if (!jwk) return null;
-    const cle = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", cle, b64uDecode(sig), new TextEncoder().encode(h + "." + p));
-    return ok ? "fb:" + String(corps.sub).slice(0, 60) : null;
-  } catch (_) { return null; }
-}
 const shaCourt = async (s: string) => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(b)].slice(0, 12).map((x) => x.toString(16).padStart(2, "0")).join(""); };
 const NOM_BUREAU = /(\bBE\b|-BE\b|Bureau|Délégation|Delegation|Trésorerie|Tresorerie|Caisse|caisse|Sécurité|Securite|Billetterie|Salle|Présidence|Presidence|remboursement|Sauvegarde|\bCA\b)/i;
 let secretCache = { v: "", t: 0 };
@@ -92,9 +63,7 @@ async function quiAppelle(req: Request): Promise<Acces> {
         if (p && (p.approved === true || p.role === "tresorier" || p.role === "owner")) return { niveau: "membre", uid: u.id };
         return { niveau: "anonyme", uid: u.id };
       }
-    } catch (_) { /* jeton invalide → on essaie Firebase */ }
-    const fb = await verifierFirebase(jeton);
-    if (fb) return { niveau: "membre", uid: fb };
+    } catch (_) { /* jeton invalide → anonyme */ }
   }
   return { niveau: "anonyme", uid: null };
 }
