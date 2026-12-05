@@ -888,7 +888,7 @@ function modaleInfo(texte, titre){
   document.addEventListener("keydown",function k(e){ if(e.key==="Escape"||e.key==="Enter"){ fermer(); document.removeEventListener("keydown",k); } });
 }
 try{ window.alert = function(m){ modaleInfo(String(m==null?"":m)); }; }catch(_){ }
-const CA_VERSION="2026-12-05 · Fin de mandat : confirmation de la présidence, notice RGPD";
+const CA_VERSION="2026-12-06 · Soutien psy, CES et Médiation : réglages du propriétaire";
 /* Confirmation maison. Asynchrone : les actions du menu sont deja async,
    on peut donc attendre la reponse sans figer la page comme le fait confirm(). */
 /* Saisie libre dans une fenetre maison. Renvoie le texte, ou null si annule. */
@@ -2070,6 +2070,8 @@ function viewCompleteProfile(){
    =================================================================== */
 const MODULES_LIB={salle:"Salle fac",billetterie:"Billetterie",ces:"CES (soutien social)",soutien:"Soutien psychologique",mediation:"Médiation"};
 const ETAT_LIB={ouverte:"Ouverte",lecture:"Lecture seule",fermee:"Fermée"};
+/* 06/12/2026 : modules coupés pour tout le monde, propriétaire compris (comme Transparence). */
+const MODULES_PROPRIO_SEUL=["soutien","ces","mediation"];
 async function chargerProprio(){
   if(!sb||!estProprioCA()) return;
   const r=await sb.rpc("proprio_tableau");
@@ -2160,8 +2162,12 @@ function viewProprio(){
 
     <div class="grp-h" style="margin:26px 0 12px"><h2 class="serif">Modules en option</h2><span class="l"></span></div>
     <div class="card2">${sw('data-pa="transparence"', !!(S.appEtat&&S.appEtat.transparence), "Onglet Transparence", ' <span class="du">— dans l\'Espace CA (désactivé par défaut)</span>')}
-      ${sw('data-pa="messages-ca"', !!(S.appEtat&&S.appEtat.messages_ca), "Onglet Messages", ' <span class="du">— dans l\'Espace CA (désactivé par défaut)</span>')}</div>
-    <div class="card2">${Object.keys(MODULES_LIB).map(m=>sw(`data-pa="module" data-id="${m}"`, mods[m]!==false, esc(MODULES_LIB[m]))).join("")}
+      ${sw('data-pa="messages-ca"', !!(S.appEtat&&S.appEtat.messages_ca), "Onglet Messages", ' <span class="du">— dans l\'Espace CA (désactivé par défaut)</span>')}
+      ${sw('data-pa="module" data-id="soutien"', mods.soutien!==false, "Soutien psy", ' <span class="du">— Espace CA et page étudiants</span>')}
+      ${sw('data-pa="module" data-id="ces"', mods.ces!==false && cesActif(), "CES", ' <span class="du">— Espace CA et page étudiants</span>')}
+      ${sw('data-pa="module" data-id="mediation"', mods.mediation!==false, "Médiation", ' <span class="du">— Espace CA</span>')}
+      <p class="du">Désactivé, l'onglet disparaît pour tout le monde, vous compris. Rien n'est effacé.</p></div>
+    <div class="card2">${Object.keys(MODULES_LIB).filter(m=>MODULES_PROPRIO_SEUL.indexOf(m)<0).map(m=>sw(`data-pa="module" data-id="${m}"`, mods[m]!==false, esc(MODULES_LIB[m]))).join("")}
       <p class="du">Avec le mode licence, un module n'est actif que s'il est coché ici <b>et</b> compris dans la licence.</p></div>
 
     <div class="grp-h" style="margin:26px 0 12px"><h2 class="serif">Fonctions</h2><span class="l"></span></div>
@@ -2306,7 +2312,8 @@ document.addEventListener("change", async e=>{
   if(pa==="mode-licence"){
     if(!(await modaleConfirm(on?"Activer le mode licence ? Sans licence active, toutes les applications passent en lecture seule pour les autres comptes et les modules en option sont coupés.":"Désactiver le mode licence ? Tout refonctionne normalement, sans licence.","Mode licence"))){ b.checked=!on; return; }
     r=await sb.rpc("proprio_reglages",{p:{mode_licence:on}});
-  } else if(pa==="module"){ const m={}; m[id]=on; r=await sb.rpc("proprio_reglages",{p:{modules:m}}); }
+  } else if(pa==="module"){ const m={}; m[id]=on; r=await sb.rpc("proprio_reglages",{p:{modules:m}});
+    if(!(r&&r.error) && id==="ces"){ try{ const q=await sb.from("ca_meta").update({ces_actif:on}).eq("id",1).select(); if(q.error) r=q; else if(S.meta) S.meta.cesActif=on; }catch(e){ r={error:{message:String(e&&e.message||e)}}; } } }
   else if(pa==="admin"){ r=await sb.rpc("proprio_set_admin",{p_membre:id,p_on:on}); }
   else if(pa==="hors-ca"){ r=await sb.rpc("proprio_set_hors_ca",{p_on:on}); }
   else if(pa==="mails-gestion"){ r=await sb.rpc("proprio_reglages",{p:{mails_gestion:on}}); }
@@ -3705,10 +3712,11 @@ function viewDash(){
     if(OFF.indexOf(S.tab)>=0) S.tab="accueil";
     if(!courPeut()){ for(let i=tabs.length-1;i>=0;i--) if(tabs[i][0]==="courriers") tabs.splice(i,1); if(S.tab==="courriers") S.tab="accueil"; }
     if(!simuVisible()){ for(let i=tabs.length-1;i>=0;i--) if(tabs[i][0]==="simulation") tabs.splice(i,1); if(S.tab==="simulation") S.tab="accueil"; } }
-  /* Modules en option coupés par le propriétaire ou absents de la licence (le propriétaire les voit). */
-  if(S.appEtat && S.appEtat.modules && !estProprioCA()){
+  /* Modules en option coupés par le propriétaire ou absents de la licence (le propriétaire les voit,
+     sauf Soutien psy, CES et Médiation : coupés pour tout le monde, lui compris — 06/12/2026). */
+  if(S.appEtat && S.appEtat.modules){
     const MODS={salle:["salle"],billetterie:["billetterie"],ces:["soutien_ces"],soutien:["soutien_etu","soutien"],mediation:["conflits"]};
-    Object.keys(MODS).forEach(m=>{ if(S.appEtat.modules[m]===false){
+    Object.keys(MODS).forEach(m=>{ if(S.appEtat.modules[m]===false && (!estProprioCA() || MODULES_PROPRIO_SEUL.indexOf(m)>=0)){
       for(let i=tabs.length-1;i>=0;i--) if(MODS[m].indexOf(tabs[i][0])>=0) tabs.splice(i,1);
       if(MODS[m].indexOf(S.tab)>=0) S.tab=estCoopte()?"agenda":"accueil"; } });
   }
@@ -7372,6 +7380,7 @@ document.addEventListener("click", async e=>{
       if(!r||!r.data||!r.data.length){ modaleInfo("Le serveur a refusé l'enregistrement (aucune ligne modifiée). Le réglage CES n'a PAS été enregistré.","Erreur"); break; }
       if(r.data[0].ces_actif!==voulu){ modaleInfo("La base n'a pas gardé le réglage demandé. Rechargez l'app et réessayez.","Erreur"); break; }
       S.meta.cesActif=voulu; logAct("CES "+(voulu?"activée":"désactivée"));
+      try{ await sb.rpc("proprio_reglages",{p:{modules:{ces:voulu}}}); await chargerEtatApp(); }catch(e){}
       render();
       modaleInfo(voulu?"✅ Enregistré : la CES est ACTIVÉE. Le responsable de la CES voit son onglet « Soutien social — CES »."
                       :"✅ Enregistré : la CES est DÉSACTIVÉE. L'onglet « Soutien social — CES » a disparu pour tout le monde, vous compris.","Enregistré");
@@ -8903,10 +8912,26 @@ function etuDemarrer(){
     S.etu={vue: m==="psy"?"psy":(m==="social"?"social":"choix")}; S.view="etu";
   }catch(e){}
 }
+/* 06/12/2026 : la page étudiants suit les réglages du propriétaire (Soutien psy, CES). */
+function etuModules(){
+  const e=S.etu;
+  if(!e.mods && !e.modsCharge){ e.modsCharge=true;
+    (async()=>{ try{ const cli=sbAnon(); const r=cli?await cli.rpc("app_etat",{p_app:"ca"}):null;
+      e.mods=(r&&!r.error&&r.data&&r.data.modules)||{}; }catch(_){ e.mods={}; } render(); })(); }
+  return e.mods||null;
+}
+function etuIndispo(titre){
+  return `<div class="sout-zone">${etuEntete(titre)}<div class="sout-card"><p class="sout-p">Cet espace n'est pas disponible pour le moment.</p></div></div>`;
+}
 function viewEtu(){
   const e=S.etu; let corps="";
-  if(e.vue==="psy") corps=etuVuePsy();
-  else if(e.vue==="social") corps=cesVueEtudiant();
+  const M=etuModules(), psyOk=!!(M&&M.soutien!==false), socOk=!!(M&&M.ces!==false);
+  if(!M) corps=`<div class="empty">Chargement…</div>`;
+  else if(e.vue==="psy") corps=psyOk?etuVuePsy():etuIndispo("💜 Soutien psychologique");
+  else if(e.vue==="social") corps=socOk?cesVueEtudiant():etuIndispo("🤝 Aide sociale");
+  else if(!psyOk&&!socOk) corps=etuIndispo("Besoin d'aide ?");
+  else if(!psyOk) corps=cesVueEtudiant();
+  else if(!socOk) corps=etuVuePsy();
   else corps=etuVueChoix();
   return `<div class="etu-page"><div class="etu-in">
     <div class="etu-brand"><span class="eyebrow">Bureau étudiant · Faculté de Droit et de Criminologie — ULB</span></div>
@@ -9434,7 +9459,8 @@ const cesActif=()=>!(S.meta&&S.meta.cesActif===false);
 /* Interrupteur du propriétaire : désactivé, l'onglet CES disparaît pour tous sauf pour lui */
 /* 25/11/2026 : comme Transparence, désactivée = invisible pour tout le monde, propriétaire compris. */
 function cesOngletVisible(){ const r=S.cesR;
-  return !!(r&&r.info&&(r.info.est_resp||r.info.est_successeur||r.info.est_owner)&&cesActif()); }
+  return !!(r&&r.info&&(r.info.est_resp||r.info.est_successeur||r.info.est_owner)&&cesActif()
+    &&!(S.appEtat&&S.appEtat.modules&&S.appEtat.modules.ces===false)); }
 async function loadCes(){
   try{ const r=cesREtat(); if(!S.session) return; r.info=await cesRpcR("ces_resp_info");
     if(r.info.est_resp){ r.liste=(await cesRpcR("ces_resp_liste"))||[]; } }catch(e){}
