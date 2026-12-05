@@ -458,57 +458,39 @@ window.addEventListener("DOMContentLoaded", function(){
 /* ============================ DONNÉES ============================ */
 const GROUPES = [
   { nom: "Bureau", postes: [
-    { id:"presidence", titre:"Président", qui:"Rania Drissi", missions:"Coordonne le bureau étudiant, représente l’association et anime les réunions du bureau." },
-    { id:"vice", titre:"Vice-président", qui:"Hamza El Fartakhe", missions:"Seconde la présidence et assure la continuité en son absence." },
-    { id:"secretaire", titre:"Secrétaire", qui:"Zineb Makra", missions:"Rédige les PV, gère les convocations et tient les archives." },
-    { id:"tresorier", titre:"Trésorier", qui:"Esat Bojku", missions:"Tient la comptabilité, suit le budget et les remboursements." },
+    { id:"presidence", titre:"Président", qui:"", missions:"Coordonne le bureau étudiant, représente l’association et anime les réunions du bureau." },
+    { id:"vice", titre:"Vice-président", qui:"", missions:"Seconde la présidence et assure la continuité en son absence." },
+    { id:"secretaire", titre:"Secrétaire", qui:"", missions:"Rédige les PV, gère les convocations et tient les archives." },
+    { id:"tresorier", titre:"Trésorier", qui:"", missions:"Tient la comptabilité, suit le budget et les remboursements." },
   ]},
   { nom: "Représentation", postes: [
-    { id:"delegation", titre:"Représentant de la délégation", qui:"Amandine Verboekhoven", missions:"Fait le lien avec la délégation étudiante et les instances." },
-    { id:"crimino", titre:"Représentation criminologie", qui:"Lamia Zerouali", missions:"Porte la voix des étudiant·es en criminologie." },
+    { id:"delegation", titre:"Représentant de la délégation", qui:"", missions:"Fait le lien avec la délégation étudiante et les instances." },
+    { id:"crimino", titre:"Représentation criminologie", qui:"", missions:"Porte la voix des étudiant·es en criminologie." },
   ]},
   { nom: "Événements", postes: [
-    { id:"festif", titre:"Responsable événements festifs", qui:"Kelly Afanou", missions:"Organise les soirées et les activités festives." },
-    { id:"culturel", titre:"Responsable événements culturels", qui:"Acacia-Laure Lumu Ulume", missions:"Monte les sorties, visites et projets culturels." },
-    { id:"academique", titre:"Responsable événements académiques", qui:"Pierre Defrenne", missions:"Organise conférences, débats et activités liées aux études." },
+    { id:"festif", titre:"Responsable événements festifs", qui:"", missions:"Organise les soirées et les activités festives." },
+    { id:"culturel", titre:"Responsable événements culturels", qui:"", missions:"Monte les sorties, visites et projets culturels." },
+    { id:"academique", titre:"Responsable événements académiques", qui:"", missions:"Organise conférences, débats et activités liées aux études." },
   ]},
   { nom: "Ressources & logistique", postes: [
-    { id:"sponsors", titre:"Responsable sponsors", qui:"Sidi Ahmed Youra", missions:"Démarche et gère les partenaires et les sponsors." },
-    { id:"salle", titre:"Responsable salle facultaire", qui:"Najwa Hit & Nafissa Bullaft", missions:"Gère l’accès, le planning et l’entretien de la salle." },
-    { id:"syllabus", titre:"Responsable syllabus", qui:"Farah El-Houdifi", missions:"Coordonne l’impression et la vente des syllabus." },
-    { id:"codes", titre:"Responsable codes", qui:"Aysin Emiroglu", missions:"Gère les codes, recueils de chants et le folklore." },
+    { id:"sponsors", titre:"Responsable sponsors", qui:"", missions:"Démarche et gère les partenaires et les sponsors." },
+    { id:"salle", titre:"Responsable salle facultaire", qui:"", missions:"Gère l’accès, le planning et l’entretien de la salle." },
+    { id:"syllabus", titre:"Responsable syllabus", qui:"", missions:"Coordonne l’impression et la vente des syllabus." },
+    { id:"codes", titre:"Responsable codes", qui:"", missions:"Gère les codes, recueils de chants et le folklore." },
   ]},
   { nom: "Communication & services", postes: [
-    { id:"com", titre:"Responsable communication", qui:"Youssra Rahmani & Emilie Dabire", missions:"Anime les réseaux, les affiches et la communication interne/externe." },
-    { id:"jobdays", titre:"Responsable jobdays", qui:"Anaïs Dethy", missions:"Organise les journées emploi et les contacts entreprises." },
-    { id:"entraide", titre:"Responsable Commission Entraide Sociale", qui:"Waled Buzzian", missions:"Accompagne et soutient les étudiant·es en difficulté." },
-    { id:"novelles", titre:"Rédacteur en chef", qui:"Alexis Mertens", missions:"Dirige le journal du bureau et coordonne les rédacteur·ices." },
+    { id:"com", titre:"Responsable communication", qui:"", missions:"Anime les réseaux, les affiches et la communication interne/externe." },
+    { id:"jobdays", titre:"Responsable jobdays", qui:"", missions:"Organise les journées emploi et les contacts entreprises." },
+    { id:"entraide", titre:"Responsable Commission Entraide Sociale", qui:"", missions:"Accompagne et soutient les étudiant·es en difficulté." },
+    { id:"novelles", titre:"Rédacteur en chef", qui:"", missions:"Dirige le journal du bureau et coordonne les rédacteur·ices." },
   ]},
 ];
 const TOUS_POSTES = GROUPES.flatMap(g => g.postes);
 const POSTE_PAR_ID = Object.fromEntries(TOUS_POSTES.map(p => [p.id, p]));
 const NUM = Object.fromEntries(TOUS_POSTES.map((p,i) => [p.id, String(i+1).padStart(2,"0")]));
-const PERSONNES = [
-  {id:"p01",prenom:"Rania",nom:"Drissi",fonction:"Président"},
-  {id:"p02",prenom:"Hamza",nom:"El Fartakhe",fonction:"Vice-président"},
-  {id:"p03",prenom:"Zineb",nom:"Makra",fonction:"Secrétaire"},
-  {id:"p04",prenom:"Esat",nom:"Bojku",fonction:"Trésorier"},
-  {id:"p05",prenom:"Amandine",nom:"Verboekhoven",fonction:"Représentant de la délégation"},
-  {id:"p06",prenom:"Lamia",nom:"Zerouali",fonction:"Représentation criminologie"},
-  {id:"p07",prenom:"Sidi Ahmed",nom:"Youra",fonction:"Responsable sponsors"},
-  {id:"p08",prenom:"Najwa",nom:"Hit",fonction:"Responsable salle facultaire"},
-  {id:"p09",prenom:"Nafissa",nom:"Bullaft",fonction:"Responsable salle facultaire"},
-  {id:"p10",prenom:"Kelly",nom:"Afanou",fonction:"Responsable événements festifs"},
-  {id:"p11",prenom:"Acacia-Laure",nom:"Lumu Ulume",fonction:"Responsable événements culturels"},
-  {id:"p12",prenom:"Pierre",nom:"Defrenne",fonction:"Responsable événements académiques"},
-  {id:"p13",prenom:"Farah",nom:"El-Houdifi",fonction:"Responsable syllabus"},
-  {id:"p14",prenom:"Aysin",nom:"Emiroglu",fonction:"Responsable codes"},
-  {id:"p15",prenom:"Youssra",nom:"Rahmani",fonction:"Responsable communication"},
-  {id:"p16",prenom:"Emilie",nom:"Dabire",fonction:"Responsable communication"},
-  {id:"p17",prenom:"Anaïs",nom:"Dethy",fonction:"Responsable jobdays"},
-  {id:"p18",prenom:"Waled",nom:"Buzzian",fonction:"Responsable Commission Entraide Sociale"},
-  {id:"p19",prenom:"Alexis",nom:"Mertens",fonction:"Rédacteur en chef"},
-];
+/* 05/12/2026 : les noms ne sont plus dans le code public. Liste chargée depuis la table ca_personnes
+   (lisible seulement par les membres actifs du CA), voir loadPersonnes(). */
+const PERSONNES = [];
 const STATUTS = [{id:"todo",label:"À faire",v:"--slate"},{id:"doing",label:"En cours",v:"--amber"},{id:"done",label:"Fait",v:"--green"}];
 const DISPOS  = [{id:"oui",label:"Présent·e",v:"--green"},{id:"peut",label:"Peut-être",v:"--amber"},{id:"non",label:"Absent·e",v:"--slate"}];
 const CATS = ["PV & CR","Budget","Événement","Modèle","Autre"];
@@ -1247,7 +1229,7 @@ function blocCaisseCA(){
 function blocNoReplyCA(){
   return `<p style="color:#999;font-size:12px;margin-top:18px">Ceci est un envoi automatique &mdash; merci de ne pas répondre à ce message.<br>Le bureau étudiant &mdash; Espace CA</p>`;
 }
-/* ---- Signature personnalisée de l'expéditeur (ex : « Kelly Afanou — Responsable événements festifs ») ---- */
+/* ---- Signature personnalisée de l'expéditeur (ex : « Prénom Nom — Responsable événements festifs ») ---- */
 function signatureExpediteurCA(){
   const u=S.session||{};
   const nom=String(u.nom||u.prenom||"").trim();
@@ -1641,7 +1623,7 @@ async function refreshSession(){
      Aucune donnée du CA (documents, votes, réunions, tâches, budgets, messages…) n'est chargée. */
   const jobsCoopte=[loadConflits,loadEvenements,loadMeta,loadAvis,loadAvisVotes,loadMediation,loadSoutien];
   const jobs=(S.session.role==="coopte")?jobsCoopte:[loadDocs,loadMessages,loadConflits,loadTaches,loadContacts,loadAnnonces,loadReactions,loadPresence,
-    loadEvenements,loadReunions,loadCreneaux,loadOrg,loadBudgets,loadVotes,loadMeta,loadBilans,loadJournal,
+    loadEvenements,loadReunions,loadCreneaux,loadOrg,loadPersonnes,loadBudgets,loadVotes,loadMeta,loadBilans,loadJournal,
     loadMailing,loadGroupes,loadProgrammes,loadDesabonnes,loadAvis,loadAvisVotes,loadProcurations,loadMediation,loadSoutien,loadCes,loadSalle,loadBillets,loadPvSign,loadCourriers,loadSecDossier];
   if(S.session.role==="coopte"){ ["docs","messages","taches","contacts","annonces","reunions","creneaux","budgets","votes","bilans","journal","mailing","procurations"].forEach(k=>{ S[k]=[]; }); }
   await Promise.all(jobs.map(f=>{ try{ return f(); }catch(e){ return null; } }));
@@ -1699,6 +1681,9 @@ async function loadVotes(){ try{ const vs=await sb.from("ca_votes").select("*").
 async function loadEvenements(){ try{ const {data}=await sb.from("ca_evenements").select("*").order("created_at",{ascending:false}); S.evenements=(data||[]).map(e=>({id:e.id,titre:e.titre,date:e.date,lieu:e.lieu,heure:e.heure||"",responsable:e.responsable,rappelLe:e.rappel_le,rappelProg:e.rappel_prog_at,budgetPrevu:e.budget_prevu,budgetReel:e.budget_reel,checklist:e.checklist||[],notes:e.notes})); }catch(e){ S.evenements=[]; } }
 async function loadReunions(){ try{ const {data}=await sb.from("ca_reunions").select("*").order("created_at",{ascending:false}); S.reunions=(data||[]).map(m=>({id:m.id,titre:m.titre,date:m.date,heure:m.heure||"",heureFin:m.heure_fin||"",pvContenu:m.pv_contenu||null,lieu:m.lieu||"",creeLe:m.created_at||null,odjCloture:m.odj_cloture_at||null,ordre:m.ordre||[],presences:m.presences||{},odjEnvoyeLe:m.odj_envoye_at||null,pvStatut:m.pv_statut||"brouillon",pvApprouveLe:m.pv_approuve_le||null,pvApprouveNote:m.pv_approuve_note||""})); }catch(e){ S.reunions=[]; } await loadReuPv(); }
 async function loadCreneaux(){ try{ const c=await sb.from("ca_creneaux").select("*").order("date",{ascending:true}); const d=await sb.from("ca_dispos").select("*"); const dl=(d&&d.data)||[]; S.creneaux=(((c&&c.data))||[]).map(x=>({id:x.id,titre:x.titre,date:x.date,lieu:x.lieu,creePar:x.cree_par,dispos:dl.filter(y=>y.creneau_id===x.id).map(y=>({nom:y.nom,statut:y.statut,membreId:y.membre_id}))})); }catch(e){ S.creneaux=[]; } }
+async function loadPersonnes(){ try{ const {data,error}=await sb.from("ca_personnes").select("id,prenom,nom,fonction").order("ordre"); if(!error&&data){ PERSONNES.length=0; data.forEach(x=>PERSONNES.push(x)); } }catch(e){} }
+/* Titulaire(s) d'un poste : table ca_org (05/12/2026 : plus de noms dans le code public). */
+function quiPoste(p){ const o=(S.org&&S.org[p.id])||{}; return (o.qui&&String(o.qui).trim())||p.qui||""; }
 async function loadOrg(){ try{ const {data}=await sb.from("ca_org").select("*"); const o={}; (data||[]).forEach(r=>{ o[r.poste_id]={missions:r.missions,contact:r.contact,qui:r.qui||""}; }); S.org=o; }catch(e){} }
 async function loadTaches(){ try{ const {data}=await sb.from("ca_taches").select("*").order("created_at",{ascending:false}); S.taches=(data||[]).map(t=>({id:t.id,titre:t.titre,posteId:t.poste_id,statut:t.statut,echeance:t.echeance,priorite:t.priorite,creePar:t.cree_par})); }catch(e){ S.taches=[]; } }
 async function loadContacts(){ try{ const {data}=await sb.from("ca_contacts").select("*").order("nom",{ascending:true}); S.contacts=(data||[]).map(c=>({id:c.id,nom:c.nom,type:c.type,email:c.email,tel:c.tel,notes:c.notes})); }catch(e){ S.contacts=[]; } }
@@ -2238,7 +2223,7 @@ function viewProprio(){
         <input type="checkbox" class="sw" role="switch" ${ongletsOff().indexOf(k)<0?"checked":""} data-action="toggle-onglet" data-id="${k}"> ${l}</label>`).join("")}
     </div>`:""}
     ${`<div class="card2"><h3 class="serif">Commission Entraide Sociale (CES)</h3>
-      <p class="du">Activez ou désactivez l'onglet « Soutien social — CES » de Waled Buzzian, quand vous le voulez. Désactivé par défaut. Désactivé, l'onglet disparaît pour tout le monde, vous compris. Ses dossiers ne sont ni modifiés ni effacés.</p>
+      <p class="du">Activez ou désactivez l'onglet « Soutien social — CES » du responsable de la CES, quand vous le voulez. Désactivé par défaut. Désactivé, l'onglet disparaît pour tout le monde, vous compris. Ses dossiers ne sont ni modifiés ni effacés.</p>
       <label style="display:flex;align-items:center;gap:9px;margin:7px 0;font-size:15px;font-weight:700;cursor:pointer">
         <input type="checkbox" class="sw" role="switch" id="ces_actif_chk" ${cesActif()?"checked":""}> ${cesActif()?"CES activée":"CES désactivée"} <span class="du">(état enregistré)</span></label>
       <div class="row-btn"><button class="btn sm" data-action="save-ces-actif">Enregistrer</button></div>`}
@@ -2555,8 +2540,8 @@ function viewAuth(){
     <h2 class="serif">Rejoindre comme coopt\u00e9\u00b7e</h2>
     <p class="hint">Vous n'\u00eates pas membre du conseil : vous aurez acc\u00e8s \u00e0 l'agenda des \u00e9v\u00e9nements et \u00e0 l'espace o\u00f9 d\u00e9poser vos avis et vos id\u00e9es. Vous ne prenez pas part aux d\u00e9cisions du CA.</p>
     <p class="hint" style="background:#fff8e1;border:1px solid #f0d68a;border-radius:8px;padding:10px;margin:8px 0"><b>Pensez \u00e0 v\u00e9rifier vos spams</b> : le message de confirmation et celui de validation y atterrissent souvent.</p>
-    <label>Nom</label><input class="f" id="au_nom" placeholder="Ex. Drissi">
-    <label>Pr\u00e9nom</label><input class="f" id="au_prenom" placeholder="Ex. Rania">
+    <label>Nom</label><input class="f" id="au_nom" placeholder="Ex. Dupont">
+    <label>Pr\u00e9nom</label><input class="f" id="au_prenom" placeholder="Ex. Marie">
     <label>Adresse e-mail</label><input class="f" id="au_email" type="email" placeholder="prenom.nom@exemple.com" autocapitalize="none">
     <label>Mot de passe</label><input class="f" id="au_pwd" type="password" placeholder="8 caract\u00e8res minimum">
     <p class="err" id="au_err" style="display:none"></p>
@@ -2565,8 +2550,8 @@ function viewAuth(){
   : S.authMode==="signup" ? `
     <h2 class="serif">Créer un compte</h2>
     <p class="hint">Votre inscription devra être validée par le propriétaire du bureau avant de pouvoir entrer.</p><p class="hint" style="background:#fff8e1;border:1px solid #f0d68a;border-radius:8px;padding:10px;margin:8px 0"><b>Pensez à vérifier vos spams</b> : le message de confirmation et celui de validation y atterrissent souvent.</p>
-    <label>Nom</label><input class="f" id="au_nom" placeholder="Ex. Drissi">
-    <label>Prénom</label><input class="f" id="au_prenom" placeholder="Ex. Rania">
+    <label>Nom</label><input class="f" id="au_nom" placeholder="Ex. Dupont">
+    <label>Prénom</label><input class="f" id="au_prenom" placeholder="Ex. Marie">
     <label>Fonction</label><select class="f" id="au_fonction"><option value="">— choisir une fonction —</option>${TOUS_POSTES.map(p=>`<option value="${esc(p.titre)}">${esc(p.titre)}</option>`).join("")}</select>
     <label>Adresse e-mail</label><input class="f" id="au_email" type="email" placeholder="prenom.nom@exemple.com" autocapitalize="none">
     <label>Mot de passe</label><input class="f" id="au_pwd" type="password" placeholder="8 caractères minimum">
@@ -3796,7 +3781,7 @@ function tabOrg(){
 function tabTaches(){
   const compose=`<div class="compose"><h3 class="serif">Nouvelle tâche</h3>
     <input class="f" id="t_titre" placeholder="Ex. Réserver la salle pour l’AG">
-    <div class="two"><select class="f" id="t_poste">${TOUS_POSTES.map(p=>`<option value="${p.id}">${esc(p.titre)} — ${esc(p.qui)}</option>`).join("")}</select>
+    <div class="two"><select class="f" id="t_poste">${TOUS_POSTES.map(p=>`<option value="${p.id}">${esc(p.titre)} — ${esc(quiPoste(p))}</option>`).join("")}</select>
       <input class="f" id="t_ech" type="date" title="Échéance"></div>
     <select class="f" id="t_prio"><option value="normale">Priorité normale</option><option value="haute">Priorité haute</option><option value="basse">Priorité basse</option></select>
     <label style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px"><input type="checkbox" class="sw" role="switch" id="t_notify"> Prévenir les membres par e-mail</label>
@@ -7388,7 +7373,7 @@ document.addEventListener("click", async e=>{
       if(r.data[0].ces_actif!==voulu){ modaleInfo("La base n'a pas gardé le réglage demandé. Rechargez l'app et réessayez.","Erreur"); break; }
       S.meta.cesActif=voulu; logAct("CES "+(voulu?"activée":"désactivée"));
       render();
-      modaleInfo(voulu?"✅ Enregistré : la CES est ACTIVÉE. Waled Buzzian voit son onglet « Soutien social — CES »."
+      modaleInfo(voulu?"✅ Enregistré : la CES est ACTIVÉE. Le responsable de la CES voit son onglet « Soutien social — CES »."
                       :"✅ Enregistré : la CES est DÉSACTIVÉE. L'onglet « Soutien social — CES » a disparu pour tout le monde, vous compris.","Enregistré");
       break; }
     case "save-mediateurs": {
@@ -8794,7 +8779,7 @@ window.ETU_QR={"general": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0
    ESPACE ÉTUDIANTS — page publique ?soutien (sans compte)
    - Soutien psychologique anonyme (chez Lamia) : réutilise le module
      Soutien en mode "etu" (client Supabase anonyme, fonctions etu_psy_*).
-   - Aide sociale (CES, chez Waled) : dossier perso protégé par un code et
+   - Aide sociale (CES, chez le responsable de la CES) : dossier perso protégé par un code et
      un mot de passe, chiffré de bout en bout avec la clé de la CES.
    ===================================================================== */
 const ETU_BASE="https://bojkuesat-ai.github.io/bureau-ca/";

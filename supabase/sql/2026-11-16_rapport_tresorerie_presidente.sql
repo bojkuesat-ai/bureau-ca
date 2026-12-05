@@ -1,4 +1,4 @@
--- Rapport de trésorerie du 16/11/2026 à Rania : demain 10 h, rappel 13 h (heure de Bruxelles).
+-- Rapport de trésorerie du 16/11/2026 à la présidente : demain 10 h, rappel 13 h (heure de Bruxelles).
 -- Table d'envois programmés de la trésorerie : chaque ligne part une fois, puis sa tâche cron se retire.
 create table if not exists public.treso_mails_programmes (
   cle text primary key, a text not null, sujet text not null, html text not null, exp text not null,
