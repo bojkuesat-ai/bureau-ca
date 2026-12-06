@@ -888,7 +888,7 @@ function modaleInfo(texte, titre){
   document.addEventListener("keydown",function k(e){ if(e.key==="Escape"||e.key==="Enter"){ fermer(); document.removeEventListener("keydown",k); } });
 }
 try{ window.alert = function(m){ modaleInfo(String(m==null?"":m)); }; }catch(_){ }
-const CA_VERSION="2026-12-06 · Soutien psy, CES et Médiation : réglages du propriétaire";
+const CA_VERSION="2026-12-06 · Soutien psy, CES et Médiation : dans Réglages techniques › Onglets";
 /* Confirmation maison. Asynchrone : les actions du menu sont deja async,
    on peut donc attendre la reponse sans figer la page comme le fait confirm(). */
 /* Saisie libre dans une fenetre maison. Renvoie le texte, ou null si annule. */
@@ -2162,11 +2162,7 @@ function viewProprio(){
 
     <div class="grp-h" style="margin:26px 0 12px"><h2 class="serif">Modules en option</h2><span class="l"></span></div>
     <div class="card2">${sw('data-pa="transparence"', !!(S.appEtat&&S.appEtat.transparence), "Onglet Transparence", ' <span class="du">— dans l\'Espace CA (désactivé par défaut)</span>')}
-      ${sw('data-pa="messages-ca"', !!(S.appEtat&&S.appEtat.messages_ca), "Onglet Messages", ' <span class="du">— dans l\'Espace CA (désactivé par défaut)</span>')}
-      ${sw('data-pa="module" data-id="soutien"', mods.soutien!==false, "Soutien psy", ' <span class="du">— Espace CA et page étudiants</span>')}
-      ${sw('data-pa="module" data-id="ces"', mods.ces!==false && cesActif(), "CES", ' <span class="du">— Espace CA et page étudiants</span>')}
-      ${sw('data-pa="module" data-id="mediation"', mods.mediation!==false, "Médiation", ' <span class="du">— Espace CA</span>')}
-      <p class="du">Désactivé, l'onglet disparaît pour tout le monde, vous compris. Rien n'est effacé.</p></div>
+      ${sw('data-pa="messages-ca"', !!(S.appEtat&&S.appEtat.messages_ca), "Onglet Messages", ' <span class="du">— dans l\'Espace CA (désactivé par défaut)</span>')}</div>
     <div class="card2">${Object.keys(MODULES_LIB).filter(m=>MODULES_PROPRIO_SEUL.indexOf(m)<0).map(m=>sw(`data-pa="module" data-id="${m}"`, mods[m]!==false, esc(MODULES_LIB[m]))).join("")}
       <p class="du">Avec le mode licence, un module n'est actif que s'il est coché ici <b>et</b> compris dans la licence.</p></div>
 
@@ -2227,6 +2223,8 @@ function viewProprio(){
       <p class="du">Un onglet désactivé disparaît pour tout le monde, vous compris. Réactivez-le ici pour le faire revenir.</p>
       ${ONGLETS_OPTIONNELS.map(([k,l])=>`<label style="display:flex;align-items:center;gap:9px;margin:7px 0;font-size:14px;cursor:pointer">
         <input type="checkbox" class="sw" role="switch" ${ongletsOff().indexOf(k)<0?"checked":""} data-action="toggle-onglet" data-id="${k}"> ${l}</label>`).join("")}
+      ${[["soutien","Soutien psy",mods.soutien!==false],["ces","CES",mods.ces!==false&&cesActif()],["mediation","Médiation",mods.mediation!==false]].map(([k,l,on])=>`<label style="display:flex;align-items:center;gap:9px;margin:7px 0;font-size:14px;cursor:pointer">
+        <input type="checkbox" class="sw" role="switch" ${on?"checked":""} data-pa="module" data-id="${k}"> ${l}</label>`).join("")}
     </div>`:""}
     ${`<div class="card2"><h3 class="serif">Commission Entraide Sociale (CES)</h3>
       <p class="du">Activez ou désactivez l'onglet « Soutien social — CES » du responsable de la CES, quand vous le voulez. Désactivé par défaut. Désactivé, l'onglet disparaît pour tout le monde, vous compris. Ses dossiers ne sont ni modifiés ni effacés.</p>
