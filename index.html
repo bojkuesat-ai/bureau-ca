@@ -2226,11 +2226,7 @@ function viewProprio(){
       ${[["soutien","Soutien psy",mods.soutien!==false],["ces","CES",mods.ces!==false&&cesActif()],["mediation","Médiation",mods.mediation!==false]].map(([k,l,on])=>`<label style="display:flex;align-items:center;gap:9px;margin:7px 0;font-size:14px;cursor:pointer">
         <input type="checkbox" class="sw" role="switch" ${on?"checked":""} data-pa="module" data-id="${k}"> ${l}</label>`).join("")}
     </div>`:""}
-    ${`<div class="card2"><h3 class="serif">Commission Entraide Sociale (CES)</h3>
-      <p class="du">Activez ou désactivez l'onglet « Soutien social — CES » du responsable de la CES, quand vous le voulez. Désactivé par défaut. Désactivé, l'onglet disparaît pour tout le monde, vous compris. Ses dossiers ne sont ni modifiés ni effacés.</p>
-      <label style="display:flex;align-items:center;gap:9px;margin:7px 0;font-size:15px;font-weight:700;cursor:pointer">
-        <input type="checkbox" class="sw" role="switch" id="ces_actif_chk" ${cesActif()?"checked":""}> ${cesActif()?"CES activée":"CES désactivée"} <span class="du">(état enregistré)</span></label>
-      <div class="row-btn"><button class="btn sm" data-action="save-ces-actif">Enregistrer</button></div>`}
+    <!-- 06/12/2026 : carte CES retirée, le réglage est dans « Onglets » ci-dessus (même donnée). -->
     <div class="grp-h" style="margin:30px 0 12px"><h2 class="serif">Zone dangereuse</h2><span class="l"></span></div>
     <div class="compose" style="border-color:var(--red)">
       <h3 class="serif">Réinitialiser les données</h3>
@@ -3860,7 +3856,7 @@ function tabBudgets(){
   const effectif = effectifCA(), seuil = seuilMajorite();
   const totalApp=S.budgets.filter(b=>b.statut==="approuve").reduce((s,b)=>s+(b.cout||0),0);
   const enVote=S.budgets.filter(b=>b.statut==="vote").length;
-  const stats=`<p class="du" style="margin:0 0 10px;font-weight:700;color:var(--stamp)">● Version v30 — expéditeurs et interrupteur CES</p><div class="stat-row">
+  const stats=`<p class="du" style="margin:0 0 10px;font-weight:700;color:var(--stamp)">● Version v30 — expéditeurs</p><div class="stat-row">
     <div class="stat"><p class="k">Demandes en vote</p><p class="v">${enVote}</p></div>
     <div class="stat"><p class="k">Budget approuvé</p><p class="v" style="color:var(--green)">${eur(totalApp)}</p></div>
     <div class="stat"><p class="k">Total demandes</p><p class="v">${S.budgets.length}</p></div></div>`;
