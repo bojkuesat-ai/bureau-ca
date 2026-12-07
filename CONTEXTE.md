@@ -98,6 +98,7 @@ Il ne contient **aucun secret** (pas de lien secret, pas de clé, pas de mot de 
   - Fonctions : `ligneCompta()`, `afficherLignesCompta()`, `LIGNES_COMPTA` (caisse/index.html).
 - **Catégorie obligatoire** pour tout paiement direct (formulaire `#fd_cat`, facture à échéance payée, dépense attribuée) + fenêtre de confirmation (`demanderCategorie`).
 - Au 15/11 : Événements et activités 4 681,95 € · Codes et syllabus 9 321,83 € · Fonctionnement 1 119,93 € · Événements annulés 0 €.
+- 07/12/2026 : **Factures à échéance hors commission** — à « Cette facture concerne-t-elle la commission codes & syllabus ? », « Non » n'annule plus : choix du membre concerné (par défaut « Moi (trésorier) », sans e-mail). Avant, « Non » annulait toujours (`feResoudreMembres`).
 - Factures PUB (impressions syllabus, ≈ 7 400 €) et Larcier (estimation 3 000 €) **en attente** dans « Factures à échéance » → iront dans Codes et syllabus une fois payées.
 - Extraits › « Paiements de billets reçus » : import CSV → rapprochement Billetterie.
 - **Factures émises (21/11)** — onglet **« Factures émises »** (rubrique Demandes, à côté de « Factures à échéance » ; même vue que Documents en mode `factem`, l'onglet Documents ne garde que les bons de commande ; pastille = factures en retard) :

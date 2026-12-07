@@ -10740,7 +10740,23 @@ async function feResoudreMembres(pre){
   const oui = await demander("Commission codes & syllabus ?",
     "Cette facture concerne-t-elle la commission codes & syllabus ?\n\nSi oui, elle sera attribuée automatiquement à " + feCommNoms() + ".",
     { bouton: "Oui, l'attribuer à " + feCommNoms(), boutonNon: "Non" });
-  if(!oui){ toast("Enregistrement annulé : rien n'a été créé."); return null; }
+  /* 07/12/2026 : « Non » n'annule plus — on choisit le membre concerné (par défaut le trésorier). */
+  if(!oui){
+    const moi = state.profile && state.profile.id;
+    const membres = (state.members || []).filter(m => m.approved !== false)
+      .sort((a,b) => String(a.name||"").localeCompare(String(b.name||""), "fr"));
+    if(moi && !membres.some(m => m.id === moi) && state.profile) membres.unshift(state.profile);
+    const ok = await demander("Membre concerné",
+      "Cette facture ne concerne pas la commission codes & syllabus.\n\nÀ qui l'attribuer ? Si vous la gérez seul, gardez « Moi (trésorier) » : aucun e-mail n'est alors envoyé.",
+      { bouton: "Enregistrer", select: { label: "Membre concerné", valeur: moi || "",
+        options: membres.map(m => ({ value: m.id, label: m.id === moi ? "Moi (trésorier)" : (m.name || m.email || "Membre") })) } });
+    if(!ok){ toast("Enregistrement annulé : rien n'a été créé."); return null; }
+    const id = dlgSelectVal || moi;
+    const membre = membres.find(m => m.id === id);
+    if(!membre) return { err: "Choisissez le membre concerné." };
+    if(tg) tg.checked = false;
+    return { membre, co: [] };
+  }
   if(tg) tg.checked = true;
   const membre = (state.members || []).find(x => x.id === comm[0]);
   return { membre, co: comm.slice(1) };
@@ -10888,6 +10904,7 @@ $("#fe_planForm").addEventListener("submit", async e => {
 async function feCreer(o){
   if(state.feErr) return erreurForm(o.errSel, "La table des factures n'existe pas encore : passez d'abord le script SQL."), false;
   const libelle = o.btn.textContent;
+  if(o.membre && state.profile && o.membre.id === state.profile.id) o.envoyer = false;   // facture gérée par le trésorier : pas d'e-mail à soi-même
   o.btn.disabled = true; o.btn.textContent = "Enregistrement…";
   let pieces = [];
   try{
@@ -10916,7 +10933,8 @@ async function feCreer(o){
     state.feOuvert.add(data.id);
     await refresh();
     toast((o.type === "plan" ? "Plan enregistré" : "Facture enregistrée")
-      + (o.envoyer ? (envoye ? " et envoyée à " + (o.membre.name || "au membre") + "." : ", mais l'e-mail n'est pas parti.") : ". Pensez à l'envoyer au membre."));
+      + (o.envoyer ? (envoye ? " et envoyée à " + (o.membre.name || "au membre") + "." : ", mais l'e-mail n'est pas parti.")
+         : (state.profile && o.membre.id === state.profile.id ? "." : ". Pensez à l'envoyer au membre.")));
     return true;
   }catch(err){
     if(pieces.length){ try{ await sb.storage.from("justificatifs").remove(pieces.map(p => p.path)); }catch(_){ __errSilence(_); } }
