@@ -5560,6 +5560,19 @@ async function encoderLigneBanque(k){
   if(!cat) return toast("Choisissez d'abord une catégorie.");
   if(estClos(b.d)) return toast("L'exercice " + exerciceLabel(exerciceDe(b.d)) + " est clôturé.");
   const dep = b.m < 0, mnt = Math.abs(b.m) / 100;
+  /* 13/12/2026 — avant d'encoder : ce mouvement est-il déjà dans la Caisse (même n°) ?
+     Sinon, une écriture du même montant à 7 jours près existe-t-elle déjà ? (le rapprochement
+     apparie par montant et date : entre plusieurs petits montants identiques, il peut se tromper) */
+  const caisse = mouvementsCaisse(), jourR = x => Date.parse(String(x).slice(0,10) + "T00:00:00Z") / 86400000;
+  const meme = b.ref ? caisse.find(c => c.ref === String(b.ref)) : null;
+  if(meme) return toast("Le mouvement " + b.ref + " est déjà dans la Caisse : « " + meme.o.slice(0,60) + " » du " + fdate(meme.d) + ".");
+  const proches = caisse.filter(c => c.m === b.m && Math.abs(jourR(c.d) - jourR(b.d)) <= 7);
+  if(proches.length && !await demander("Possible doublon",
+      proches.length + " écriture(s) de " + euro(mnt) + " existe(nt) déjà à 7 jours près :\n"
+      + proches.slice(0,8).map(c => "· " + fdate(c.d) + " — " + c.o.slice(0,60) + (c.ref ? " (mouvement " + c.ref + ")" : "")).join("\n")
+      + (proches.length > 8 ? "\n· …" : "")
+      + "\n\nVérifiez qu'il ne s'agit pas de la même opération avant d'encoder.",
+      { bouton:"Encoder quand même" })) return;
   const objet = (b.lu.objet || b.lib || "Opération bancaire").replace(/\s+/g," ").slice(0,90);
   const benef = (b.lu.benef || b.cp || "—").slice(0,80);
   const methode = b.lu.carte ? "Carte …" + b.lu.carte.replace(/\D/g,"").slice(-4)
