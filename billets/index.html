@@ -292,6 +292,7 @@ function imprimer(html) {
   const fin = () => { document.body.classList.remove("printing"); z.innerHTML = ""; window.removeEventListener("afterprint", fin); };
   window.addEventListener("afterprint", fin); setTimeout(() => { window.print(); setTimeout(fin, 1500); }, 150);
 }
+const COLS_INSC = "id,evenement_id,code,nom,prenom,email,reponses,fichiers,preuve_path,communication,coopte,statut,source,paye,montant,email_confirme_le,valide_le,valide_par,refus_motif,billet_envoye_le,attente_mail_le,presence,presence_le,presence_demandee_le,rappel_le,relance_le,sondage_envoye_le,entre_le,entre_par,entre_appareil,desinscrit_le,created_at,updated_at,statut_avant_annulation,annule_mail_le,iban_payeur,iban_titulaire,paye_constate_le,rembt_statut,rembt_request_id,transfere_le,transfere_de";
 function qrCanvas(valeur, taille = 240, o = {}) {
   const c = document.createElement("canvas");
   if (typeof QRious === "undefined") return c;
@@ -1373,7 +1374,9 @@ async function chargerEvts() {
 async function chargerInscriptions() {
   if (!S.evtId) return;
   if (!enLigne()) { S.insc = store.get("cache:insc:" + S.evtId, S.insc || []); return; }
-  const { data, error } = await sb.from("bil_inscriptions").select("*").eq("evenement_id", S.evtId).order("created_at", { ascending: true });
+  /* 13/12/2026 : colonnes nommées — les liens personnels des participants (secret, confirmation,
+     remboursement) ne sont plus lisibles par les organisateurs. */
+  const { data, error } = await sb.from("bil_inscriptions").select(COLS_INSC).eq("evenement_id", S.evtId).order("created_at", { ascending: true });
   if (error) { S.inscErr = msgErreur(error); return; }
   S.inscErr = ""; S.insc = data || [];
   store.set("cache:insc:" + S.evtId, S.insc.map((i) => ({ id: i.id, code: i.code, nom: i.nom, prenom: i.prenom, email: i.email, statut: i.statut, entre_le: i.entre_le, source: i.source })));
@@ -2084,10 +2087,15 @@ RES.details = async (el) => {
     boutons, auto: () => setTimeout(chargerApercus, 0) });
   if (v === "billet") envoiGroupe("envoyer_billets", "Envoi du billet", { ids: [i.id] });
   else if (v === "presence") envoiGroupe("presence", "Demande de présence", { ids: [i.id] });
-  else if (v === "voir") window.open(APP_URL + "?t=" + i.secret, "_blank", "noopener");
+  else if (v === "voir") {
+    /* 13/12/2026 : le QR du billet est dessiné ici à partir de son code (le lien personnel
+       du participant n'est plus transmis aux organisateurs). */
+    const c = qrCanvas(i.code, 320);
+    await modale({ titre: "Billet — " + nomI(i), html: `<div class="centre"><img alt="QR du billet" style="width:260px;height:260px;image-rendering:pixelated" src="${c.toDataURL("image/png")}"><p class="mono" style="font-size:18px;margin:10px 0 0">${esc(i.code)}</p><p style="color:#777;margin:4px 0 0">${esc(e.titre || "")}</p></div>` });
+  }
   else if (v === "annulerEntree") {
     if (!(await confirmer("Annuler l'entrée de " + nomI(i) + " ? Son billet redevient valable.", "Annuler l'entrée"))) return;
-    const { data, error } = await sb.from("bil_inscriptions").update({ entre_le: null, entre_par: null, entre_appareil: null }).eq("id", i.id).select();
+    const { data, error } = await sb.from("bil_inscriptions").update({ entre_le: null, entre_par: null, entre_appareil: null }).eq("id", i.id).select("id");
     if (error || !data || !data.length) return echec(msgErreur(error || "Refusé."));
     await chargerInscriptions(); rendre(); toast("Entrée annulée");
   } else if (v === "suppr") {
