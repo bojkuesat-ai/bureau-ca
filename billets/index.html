@@ -112,15 +112,16 @@ label.l{display:block;font-size:12px;font-weight:600;color:var(--ink-soft);margi
 .menu .ml{position:absolute;z-index:30;top:calc(100% + 6px);left:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:230px;box-shadow:0 14px 40px rgba(0,0,0,.6)}
 .menu.zone .ml{border-color:#7a2a2a}
 .scan-stat{border-radius:14px;padding:16px;text-align:center;margin:10px 0;border:1px solid var(--line);background:var(--card)}
-.scan-stat .w{font-family:'Fraunces',serif;font-size:24px;margin:0}
-.scan-stat .n{color:var(--ink-soft);font-size:14px;margin:4px 0 0}
+.scan-stat .w{font-family:'Fraunces',serif;font-size:34px;font-weight:700;margin:0}
+.scan-stat .n{color:var(--ink-soft);font-size:19px;font-weight:600;margin:6px 0 0}
 .scan-stat.ok{background:#0c3a26;border-color:#1f8a5a}.scan-stat.deja{background:#3d2a0c;border-color:#b07a1f}.scan-stat.ko{background:#3d0f12;border-color:#c0393b}
 #reader{width:100%;max-width:460px;margin:0 auto;border-radius:12px;overflow:hidden;background:#111}
 #reader video{border-radius:12px}
 .flash{position:fixed;inset:0;z-index:9000;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;color:#fff}
 .flash.on{display:flex}
 .flash.ok{background:rgba(18,130,80,.96)}.flash.deja{background:rgba(176,112,20,.97)}.flash.ko{background:rgba(180,30,40,.97)}
-.flash .ic{font-size:84px;line-height:1}.flash .lb{font-family:'Fraunces',serif;font-size:34px;margin-top:10px}.flash .nm{font-size:22px;margin-top:8px;font-weight:600}.flash .sm2{font-size:15px;margin-top:6px;opacity:.9}
+.flash .ic{font-size:150px;line-height:1;font-weight:800}.flash .lb{font-family:'Fraunces',serif;font-size:58px;line-height:1.1;margin-top:14px;font-weight:700}.flash .nm{font-size:40px;line-height:1.15;margin-top:14px;font-weight:700}.flash .sm2{font-size:22px;margin-top:10px;opacity:.95}
+@media (max-width:420px){.flash .ic{font-size:120px}.flash .lb{font-size:46px}.flash .nm{font-size:32px}.flash .sm2{font-size:19px}}
 .alerte{background:#7a1f1f;color:#fff;border:2px solid #e05555;border-radius:12px;padding:12px 14px;margin:10px 0;font-size:14px;line-height:1.45}
 .note{background:#1d2a4a;border:1px solid #3a5a9a;color:#dbe5ff;border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;margin:10px 0}
 .warn{background:#3d2e0f;border:1px solid #7a5a1f;color:#ffe2a8;border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;margin:10px 0}
