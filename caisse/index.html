@@ -7736,8 +7736,12 @@ async function deciderServeur(it, patch, evenement, construire){
     const m = copie._capture[0];
     if(m) mail = { sujet: m.sujet, html: m.html, reply_to: m.reply_to, lot: mailLotCourant || null };
   }
+  /* 13/12/2026 : on envoie l'IBAN affiché au trésorier ; si le membre l'a changé entre-temps,
+     le serveur refuse de valider ou de payer (« rechargez la demande »). */
+  const envoi = (change && ["Validée","Remboursée"].includes(patch.status))
+    ? { ...patch, iban_vu: it.iban || "", benef_iban_vu: it.beneficiary_iban || "" } : patch;
   const { data, error } = await sb.rpc("caisse_decider", { p_id: it.id, p_statut_attendu: it.status,
-    p_patch: patch, p_evenement: evenement || "", p_mail: mail });
+    p_patch: envoi, p_evenement: evenement || "", p_mail: mail });
   if(error){ mdpDecisionExpire(error.message); return { erreur: traduire(error.message) }; }
   if(!data || data.conflit) return { conflit: true };
   return { ok: true, code: data.code || "", mailId: data.mail_id || null, mailErreur: data.mail_erreur || "", mailPrevu: !!mail };
