@@ -4025,6 +4025,9 @@ async function ouvrirDepense(id){
    et pour que l'import ING continue de reconnaître la ligne bancaire. */
 const modeDepuisMethode = m => /esp/i.test(m || "") ? "especes" : /carte/i.test(m || "") ? "carte_asbl" : "virement";
 const sansMarqueurBanque = t => String(t || "").replace(/\[mouvement [^\]]+\]\s*/g, "").trim();
+/* N° de mouvement ING noté dans une écriture : « [mouvement 1080] » (import, rapprochement)
+   ou « mouvement n° 1080 » (dépenses de la présidente). Vide si aucun. */
+const refMouvement = n => { const t = String(n || ""); return (t.match(/\[mouvement ([^\]]+)\]/) || t.match(/mouvement n°\s*(\d+)/i) || [])[1] || ""; };
 function blocAttribuer(dep){
   if(!isTreso() || estClos(dep.expense_date) || estReprise(dep)) return "";
   const membres = (state.members || []).filter(m => m.approved !== false)
@@ -5211,13 +5214,13 @@ function prepareImportDepenses(texte){
   const attribuees = (state.items||[]).filter(i => i.origin_expense).map(i => ({
     expense_date: i.expense_date, amount: i.amount, object: i.object, note: i.origin_expense.note }));
   const refsConnues = new Set([...(state.expenses||[]), ...attribuees]
-    .map(e => (String(e.note||"").match(/\[mouvement ([^\]]+)\]/) || [])[1])
+    .map(e => refMouvement(e.note))
     .filter(Boolean));
   // Une dépense déjà saisie à la main n'a pas de numéro de mouvement : on la reconnaît au montant
   // et à une date voisine (la banque peut dater à quelques jours de la saisie). Chaque écriture
   // existante ne neutralise qu'une seule ligne du fichier, pour ne pas écarter de vrais doublons légitimes.
   const dejaSaisies = [...(state.expenses||[]), ...attribuees]
-    .filter(e => !/\[mouvement /.test(String(e.note||"")))
+    .filter(e => !refMouvement(e.note))
     .map(e => ({ j: Date.parse(e.expense_date + "T00:00:00Z"),
                  m: Number(e.amount||0).toFixed(2), objet: String(e.object||""), pris: false }));
   const dejaSaisie = (dte, mnt) => {
@@ -5426,7 +5429,7 @@ let rapTexte = null, rapNom = "";
 const dateBxl = ts => { try{ return new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" }); }catch(_){ return String(ts||"").slice(0,10); } };
 function mouvementsCaisse(){
   const out = [];
-  const ref = n => (String(n||"").match(/\[mouvement ([^\]]+)\]/) || [])[1] || "";
+  const ref = refMouvement;
   (state.incomes||[]).filter(i => !estOuverture(i)).forEach(i =>
     out.push({ d: i.income_date, m: Math.round(Number(i.amount||0)*100), o: i.object || "", ref: ref(i.note), pris: false }));
   (state.expenses||[]).forEach(e =>
@@ -15825,7 +15828,7 @@ async function dosFicheOperation(o, compte){
    « [mouvement N] », sinon même montant signé à 7 jours près ; une écriture ne sert qu'une fois),
    suivie de ses justificatifs. Sans correspondance : mention rouge et « _SANS-ECRITURE » dans le nom. */
 function dosCandidatsCaisse(){
-  const ref = n => (String(n || "").match(/\[mouvement ([^\]]+)\]/) || [])[1] || "";
+  const ref = refMouvement;
   const out = [];
   (state.incomes || []).filter(i => !estOuverture(i)).forEach(i => out.push({ d: i.income_date, c: Math.round(Number(i.amount || 0) * 100),
     ref: ref(i.note), nature: "Recette", libelle: (i.source ? i.source + " — " : "") + (i.object || ""), date: i.income_date, pieces: piecesDe(i), pris: false }));
