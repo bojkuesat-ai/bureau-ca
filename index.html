@@ -1665,7 +1665,11 @@ function ongletActif(k){ return ongletsOff().indexOf(k)<0; }
 function ongletsOff(){ return (S.meta&&Array.isArray(S.meta.ongletsOff))?S.meta.ongletsOff:[]; }
 /* Notes d'un point : le secrétariat partout, chaque membre seulement sous son propre point. */
 function peutNoterPoint(pt){ const me=S.session; if(!me||!pt) return false; return estSecretaire() || (!!pt.parId && pt.parId===me.id); }
-async function loadMeta(){ try{ const {data}=await sb.from("ca_meta").select("*").eq("id",1).maybeSingle(); if(data){ S.meta.bilanActif=!!data.bilan_actif; S.meta.bilanEtat=data.bilan_etat||(data.bilan_actif?"ouvert":"ferme"); S.meta.bilanPublie=data.bilan_publie||""; S.meta.bilanPublieLe=data.bilan_publie_le||null; if(data.nom) S.meta.nom=data.nom; S.meta.secretaires=Array.isArray(data.secretaires)?data.secretaires:[]; S.meta.direction=Array.isArray(data.direction)?data.direction:[]; S.meta.bilanRelanceLe=data.bilan_relance_le||null; S.meta.clotureOdj=data.cloture_odj||0; S.meta.modeleOdj=Array.isArray(data.modele_odj)?data.modele_odj:[]; S.meta.codeCoopte=data.code_coopte||""; S.meta.ongletsOff=Array.isArray(data.onglets_off)?data.onglets_off:[]; S.meta.cesActif=(data.ces_actif!==false); S.meta.simuActif=(data.simu_budget_actif===true); S.meta.simuDerog=(data.simu_derog===true); S.meta.simuPlafond=(data.simu_plafond==null?null:Number(data.simu_plafond)); S.meta.erreurCa=data.erreur_ca||""; S.meta.salleResp=Array.isArray(data.salle_resp)?data.salle_resp:[]; S.meta.salleCharte=Array.isArray(data.salle_charte)?data.salle_charte:null; S.meta.salleFermetures=Array.isArray(data.salle_fermetures)?data.salle_fermetures:[]; S.meta.erreurCaisse=data.erreur_caisse||""; S.meta.erreurBillets=data.erreur_billets||""; } }catch(e){} }
+/* 14/12/2026 : ca_meta lisible par les membres validés seulement, et sans le code de cooptation
+   (colonne réservée) : l'administration et le secrétariat le lisent par ca_code_coopte_lire. */
+const CA_META_COLS="id,nom,bilan_actif,secretaires,cloture_odj,modele_odj,bilan_etat,bilan_publie,bilan_publie_le,bilan_relance_le,direction,onglets_off,erreur_ca,erreur_caisse,ces_actif,salle_resp,salle_charte,salle_fermetures,erreur_billets,billets_maintenance,billets_deco_le,simu_budget_actif,simu_derog,simu_plafond,simu_annonce_at";
+async function loadMeta(){ try{ const {data}=await sb.from("ca_meta").select(CA_META_COLS).eq("id",1).maybeSingle(); if(data){ S.meta.bilanActif=!!data.bilan_actif; S.meta.bilanEtat=data.bilan_etat||(data.bilan_actif?"ouvert":"ferme"); S.meta.bilanPublie=data.bilan_publie||""; S.meta.bilanPublieLe=data.bilan_publie_le||null; if(data.nom) S.meta.nom=data.nom; S.meta.secretaires=Array.isArray(data.secretaires)?data.secretaires:[]; S.meta.direction=Array.isArray(data.direction)?data.direction:[]; S.meta.bilanRelanceLe=data.bilan_relance_le||null; S.meta.clotureOdj=data.cloture_odj||0; S.meta.modeleOdj=Array.isArray(data.modele_odj)?data.modele_odj:[]; S.meta.codeCoopte=data.code_coopte||""; S.meta.ongletsOff=Array.isArray(data.onglets_off)?data.onglets_off:[]; S.meta.cesActif=(data.ces_actif!==false); S.meta.simuActif=(data.simu_budget_actif===true); S.meta.simuDerog=(data.simu_derog===true); S.meta.simuPlafond=(data.simu_plafond==null?null:Number(data.simu_plafond)); S.meta.erreurCa=data.erreur_ca||""; S.meta.salleResp=Array.isArray(data.salle_resp)?data.salle_resp:[]; S.meta.salleCharte=Array.isArray(data.salle_charte)?data.salle_charte:null; S.meta.salleFermetures=Array.isArray(data.salle_fermetures)?data.salle_fermetures:[]; S.meta.erreurCaisse=data.erreur_caisse||""; S.meta.erreurBillets=data.erreur_billets||""; }
+  if(data && (estAdminCA()||estSecretaire())){ try{ const rc=await sb.rpc("ca_code_coopte_lire"); if(!rc.error) S.meta.codeCoopte=rc.data||""; }catch(_){ } } }catch(e){} }
 async function loadBilans(){
   /* Aucun tri : l'ordre de lecture ne doit rien laisser deviner de l'ordre de dépôt.
      La base ne renvoie ces lignes qu'au secrétariat, et seulement après clôture. */
@@ -2308,7 +2312,7 @@ document.addEventListener("change", async e=>{
     if(!(await modaleConfirm(on?"Activer le mode licence ? Sans licence active, toutes les applications passent en lecture seule pour les autres comptes et les modules en option sont coupés.":"Désactiver le mode licence ? Tout refonctionne normalement, sans licence.","Mode licence"))){ b.checked=!on; return; }
     r=await sb.rpc("proprio_reglages",{p:{mode_licence:on}});
   } else if(pa==="module"){ const m={}; m[id]=on; r=await sb.rpc("proprio_reglages",{p:{modules:m}});
-    if(!(r&&r.error) && id==="ces"){ try{ const q=await sb.from("ca_meta").update({ces_actif:on}).eq("id",1).select(); if(q.error) r=q; else if(S.meta) S.meta.cesActif=on; }catch(e){ r={error:{message:String(e&&e.message||e)}}; } } }
+    if(!(r&&r.error) && id==="ces"){ try{ const q=await sb.from("ca_meta").update({ces_actif:on}).eq("id",1).select("id,ces_actif"); if(q.error) r=q; else if(S.meta) S.meta.cesActif=on; }catch(e){ r={error:{message:String(e&&e.message||e)}}; } } }
   else if(pa==="admin"){ r=await sb.rpc("proprio_set_admin",{p_membre:id,p_on:on}); }
   else if(pa==="hors-ca"){ r=await sb.rpc("proprio_set_hors_ca",{p_on:on}); }
   else if(pa==="mails-gestion"){ r=await sb.rpc("proprio_reglages",{p:{mails_gestion:on}}); }
@@ -6942,7 +6946,7 @@ document.addEventListener("click", async e=>{
       if(!(estProprioCA())||!sb) break;
       const k=el.dataset.id; const cur=ongletsOff().slice(); const i=cur.indexOf(k);
       if(i>=0) cur.splice(i,1); else cur.push(k);
-      const r=await sb.from("ca_meta").update({onglets_off:cur}).eq("id",1).select();
+      const r=await sb.from("ca_meta").update({onglets_off:cur}).eq("id",1).select("id,onglets_off");
       if(r&&r.error){ modaleInfo("Réglage non enregistré : "+r.error.message+(/onglets_off/.test(r.error.message)?"\n\nLa colonne onglets_off n'existe pas encore : exécutez le script SQL dans Supabase.":"")); render(); break; }
       if(!r||!r.data||!r.data.length){ modaleInfo("Le serveur a refusé la modification."); render(); break; }
       S.meta.ongletsOff=cur; logAct("Onglet "+k+(i>=0?" activé":" désactivé")); render(); break; }
@@ -7421,7 +7425,7 @@ document.addEventListener("click", async e=>{
     case "save-ces-actif": {
       if(!(estProprioCA())||!sb) break;
       const chk=document.getElementById("ces_actif_chk"); const voulu=!!(chk&&chk.checked);
-      let r; try{ r=await sb.from("ca_meta").update({ces_actif:voulu}).eq("id",1).select(); }catch(e){ r={error:{message:String(e&&e.message||e)}}; }
+      let r; try{ r=await sb.from("ca_meta").update({ces_actif:voulu}).eq("id",1).select("id,ces_actif"); }catch(e){ r={error:{message:String(e&&e.message||e)}}; }
       if(r&&r.error){ modaleInfo("Le réglage CES n'a PAS été enregistré.\n\nErreur : "+r.error.message+(/ces_actif/.test(r.error.message||"")?"\n\nPasse d'abord le script SQL « CA v6 »."/*colonne absente*/:""),"Erreur"); break; }
       if(!r||!r.data||!r.data.length){ modaleInfo("Le serveur a refusé l'enregistrement (aucune ligne modifiée). Le réglage CES n'a PAS été enregistré.","Erreur"); break; }
       if(r.data[0].ces_actif!==voulu){ modaleInfo("La base n'a pas gardé le réglage demandé. Rechargez l'app et réessayez.","Erreur"); break; }
@@ -7452,7 +7456,7 @@ document.addEventListener("click", async e=>{
       const i = cur.indexOf(el.dataset.id);
       if(i>=0) cur.splice(i,1); else cur.push(el.dataset.id);
       S.droitsEtat=S.droitsEtat||{};
-      const r=await sb.from("ca_meta").update({[colonne]:cur}).eq("id",1).select();
+      const r=await sb.from("ca_meta").update({[colonne]:cur}).eq("id",1).select("id,"+colonne);
       /* L'interrupteur a deja bascule visuellement : si le serveur refuse, on
          remet l'affichage sur l'etat reel et on l'ecrit noir sur blanc. */
       if(r&&r.error){ S.droitsEtat[type+":"+el.dataset.id]={ok:false,msg:r.error.message}; render(); break; }
@@ -11147,7 +11151,7 @@ document.addEventListener("click", async function(ev){
     ERR_SAVING=true; el.disabled=true; el.textContent="Enregistrement…";
     var ok=false, souci="";
     try{
-      var r = await sb.from("ca_meta").update({ erreur_ca: ERR_DRAFT.ca||null, erreur_caisse: ERR_DRAFT.caisse||null, erreur_billets: ERR_DRAFT.billets||null }).eq("id",1).select();
+      var r = await sb.from("ca_meta").update({ erreur_ca: ERR_DRAFT.ca||null, erreur_caisse: ERR_DRAFT.caisse||null, erreur_billets: ERR_DRAFT.billets||null }).eq("id",1).select("id,erreur_ca,erreur_caisse,erreur_billets");
       if(r && r.error){ souci = r.error.message + (/erreur_(c|b)/.test(r.error.message) ? " — le script SQL n'a pas encore été exécuté dans Supabase" : ""); }
       else if(!r || !r.data || !r.data.length){ souci = "le serveur a refusé la modification"; }
       else {

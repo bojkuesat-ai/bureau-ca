@@ -9169,6 +9169,9 @@ async function chargerBudgetsCaisse(){
   const { data, error } = await sb.rpc("budgets_caisse");
   if(error){ state.budErr = error.message || String(error); state.budCaisse = []; return; }
   state.budErr = null;
+  // 14/12/2026 : suspensions décidées par le CA (le membre ne voit que la sienne)
+  try{ const rS = await sb.from("ca_suspensions").select("membre_id,portee,texte,levee_at").is("levee_at", null);
+       state.suspensions = (!rS.error && rS.data) || []; }catch(_){ state.suspensions = []; }
   await chargerBudgetsCertif();
   state.budCaisse = (data || []).map(b => ({ ...b, id:String(b.id), cout:Number(b.cout||0), consomme:Number(b.consomme||0), membres:b.membres||[],
     paye:null, valide:null, attente:null, nbUrg:0, fin:null, gel:null }));
@@ -9342,7 +9345,9 @@ function budgetEtat(b, dateDep){
   return { ok:true };
 }
 // urgences hors budget d'un membre
+const suspensionDe = (uid, portee) => { const x = (state.suspensions || []).find(s => s.membre_id === uid && !s.levee_at && (s.portee || []).includes(portee)); return x ? x.texte : null; };
 const urgCfg = uid => ({ limite: Math.max(0, parseInt(comptaCfg().urgLimiteMois, 10) || 0),
+                        susp: isTreso() ? null : suspensionDe(uid, "urgences"),
                         off: !!((comptaCfg().urgDesactive || {})[uid]),
                         geles: budgetsGelesDe(uid) });
 // budgets du membre gelés par une réserve suspensive : ils bloquent aussi ses demandes urgentes
@@ -9398,7 +9403,7 @@ function majBudgetForm(px){
   if(state.budErr || (isTreso() && !pourAutre)){ box.hidden = true; return; }
   const liste = budgetsDe(uid), oblig = budgetObligatoire(uid), dDep = dateFormulaire(px);
   // rien à choisir et rien d'obligatoire : le bloc reste caché
-  box.hidden = !liste.length && !oblig;
+  box.hidden = !liste.length && !oblig && !urgCfg(uid).susp;
   const sel = $("#" + px + "_budget"), cur = sel.value;
   const utilisables = liste.filter(b => budgetEtat(b, dDep).ok);
   sel.innerHTML = `<option value="">${oblig && !isTreso() ? "— Choisir un budget —" : "— Aucun budget —"}</option>`
@@ -9413,16 +9418,17 @@ function majBudgetForm(px){
     .map(x => gelCA(x) ? `<div class="bud-txt"><span class="ko">⛔ ${esc(gelCAMsg(x))}</span></div>`
       : `<div class="bud-txt"><span class="warn">« ${esc(x.titre)} » indisponible</span> : ${esc(budgetEtat(x, dDep).raison)}.</div>`).join("");
   $("#" + px + "_budJauge").innerHTML = (b ? jaugeHTML(b, montant)
-    : (oblig && !isTreso() ? `<div class="bud-txt">${utilisables.length ? "Choisissez le budget de cette dépense." : "<span class=\"warn\">Aucun budget utilisable à votre nom.</span>" + (urgCfg(uid).geles.length ? "" : " Si la dépense est urgente, activez « Demande urgente — hors budget ».")}</div>` : ""))
+    : (oblig && !isTreso() ? `<div class="bud-txt">${utilisables.length ? "Choisissez le budget de cette dépense." : "<span class=\"warn\">Aucun budget utilisable à votre nom.</span>" + ((urgCfg(uid).geles.length || urgCfg(uid).susp) ? "" : " Si la dépense est urgente, activez « Demande urgente — hors budget ».")}</div>` : ""))
     + bloques
     + (certifDe(sel.value) && !isTreso() ? `<div class="bud-txt" style="margin-top:8px;padding:10px 12px;border:1px solid #7a561b;background:var(--amber-bg);border-radius:10px;line-height:1.5">
         ✍️ ${esc(certifDe(sel.value).mention)}<br><b>À l'envoi, vous devrez certifier l'approbation du CA (date du vote) et signer avec votre mot de passe.</b></div>` : "");
   const uc = urgCfg(uid);
-  const urgBloque = uc.off || uc.geles.length > 0;
+  const urgBloque = !!uc.susp || uc.off || uc.geles.length > 0;
   $("#" + px + "_urgWrap").hidden = isTreso() || urgBloque;
   const urg = $("#" + px + "_urg");
   if(urgBloque && urg) urg.checked = false;
-  if(!isTreso() && uc.geles.length) $("#" + px + "_budJauge").innerHTML += `<div class="bud-txt"><span class="ko">Demandes urgentes bloquées</span> tant que la réserve suspensive du trésorier n'est pas levée.</div>`;
+  if(uc.susp) $("#" + px + "_budJauge").innerHTML += `<div class="bud-txt" role="alert" style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#a4161a;color:#fff;line-height:1.45"><b>⛔ ${esc(uc.susp)}</b></div>`;
+  else if(!isTreso() && uc.geles.length) $("#" + px + "_budJauge").innerHTML += `<div class="bud-txt"><span class="ko">Demandes urgentes bloquées</span> tant que la réserve suspensive du trésorier n'est pas levée.</div>`;
   $("#" + px + "_urgBox").hidden = !(urg && urg.checked);
   const hint = $("#" + px + "_urgBox") && $("#" + px + "_urgBox").querySelector(".hint");
   if(hint) hint.textContent = "La demande arrive au trésorier marquée « URGENTE — hors budget ». C'est lui qui décide."
@@ -9609,6 +9615,7 @@ function verifierBudgetMembre(uid, bid, montant, dateDep, ancien){
 }
 function verifierUrgence(uid, nouvelle){
   const uc = urgCfg(uid);
+  if(nouvelle && uc.susp) throw new Error(uc.susp);
   if(nouvelle && uc.geles.some(gelCA)) throw new Error(msgUrgGel(uc.geles));
   if(uc.off) throw new Error("Les demandes urgentes hors budget ne sont pas ouvertes pour votre compte. Contactez le trésorier.");
   if(nouvelle && uc.geles.length) throw new Error(msgUrgGel(uc.geles));
@@ -14593,7 +14600,7 @@ function blocEditer(it, sansMail, modeTreso){
     </div>
     <div class="actions" id="editBtns">
       <button class="btn" data-act="edit-open">Modifier la demande</button>
-      ${modeTreso ? "" : `<button class="btn no" data-act="edit-delete">Supprimer la demande</button>`}
+      ${(modeTreso || (!isTreso() && it.status === "Refusée")) ? "" : `<button class="btn no" data-act="edit-delete">Supprimer la demande</button>`}
     </div>
   </div>`;
 }
@@ -15075,6 +15082,8 @@ $("#d_body").addEventListener("click", async e => {
   if(act === "edit-delete"){
     const gereParTreso = isTreso() && it.kind === "direct" && it.user_id !== state.profile.id;
     if((it.user_id !== state.profile.id && !gereParTreso) || !["En attente","Refusée","À corriger"].includes(it.status)){ return toast("Cette demande n'est plus supprimable."); }
+    // une demande refusée reste dans l'historique : seul le trésorier peut la supprimer (règle aussi côté serveur)
+    if(!isTreso() && it.status === "Refusée"){ return toast("Une demande refusée reste dans l'historique : elle ne peut pas être supprimée."); }
     if(!await demander("Supprimer cette demande", (it.object||"") + " — " + euro(it.amount) + "\n\nCette action est irréversible."
       + (gereParTreso ? " Aucun e-mail ne sera envoyé." : ""), { bouton:"Supprimer", danger:true })) return;
     b.disabled = true; b.textContent = "Suppression…";
