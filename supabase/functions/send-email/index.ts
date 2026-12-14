@@ -7,8 +7,11 @@ import { createClient } from "npm:@supabase/supabase-js@2.115.0";
    pour envoyer. Trois niveaux :
    - SERVEUR : clé secrète Supabase, ou code secret interne de la base
      (en-tête x-cron-secret) → aucune limite ;
-   - MEMBRE : membre actif du CA ou compte Caisse approuvé
+   - MEMBRE : membre actif du CA (hors coopté·es)
      → 500 destinataires par heure (le propriétaire : sans limite) ;
+   - INTERNE (14/12/2026) : coopté·e actif·ve, ou compte Caisse approuvé sans être membre du CA
+     → seulement vers des adresses connues (comptes de l'app ou membres du CA), même limite ;
+       plus de mail libre vers l'extérieur au nom du bureau ;
      (05/12/2026 : les comptes Firebase de l'ancienne app QR, projet be-events-13c5c,
      ne sont plus acceptés ; l'app QR est retirée et la billetterie passe par Supabase.)
    - ANONYME : tout le reste → UNIQUEMENT les gabarits serveur (contenu fixé),
@@ -44,7 +47,7 @@ async function secretInterne(): Promise<string> {
   try { const { data } = await sbAdmin.from("bil_config").select("cron_secret").eq("id", 1).maybeSingle(); secretCache = { v: data?.cron_secret ?? "", t: Date.now() }; } catch (_) { /* */ }
   return secretCache.v;
 }
-type Acces = { niveau: "serveur" | "membre" | "proprio" | "anonyme"; uid: string | null };
+type Acces = { niveau: "serveur" | "membre" | "interne" | "proprio" | "anonyme"; uid: string | null };
 async function quiAppelle(req: Request): Promise<Acces> {
   const jeton = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
   const apikey = (req.headers.get("apikey") ?? "").trim();
@@ -56,11 +59,13 @@ async function quiAppelle(req: Request): Promise<Acces> {
       const { data } = await sbAdmin.auth.getUser(jeton);
       const u = data?.user;
       if (u) {
-        const { data: m } = await sbAdmin.from("ca_membres").select("role,statut").eq("id", u.id).maybeSingle();
+        const { data: m } = await sbAdmin.from("ca_membres").select("role,statut,fonction").eq("id", u.id).maybeSingle();
         if (m?.role === "owner") return { niveau: "proprio", uid: u.id };
-        if (m && (m.statut ?? "actif") === "actif") return { niveau: "membre", uid: u.id };
+        const coopte = !!m && (m.role === "coopte" || /^coopt/i.test(String(m.fonction ?? "").trim()));
+        if (m && (m.statut ?? "actif") === "actif") return { niveau: coopte ? "interne" : "membre", uid: u.id };
         const { data: p } = await sbAdmin.from("profiles").select("*").eq("id", u.id).maybeSingle();
-        if (p && (p.approved === true || p.role === "tresorier" || p.role === "owner")) return { niveau: "membre", uid: u.id };
+        if (p && (p.role === "tresorier" || p.role === "owner")) return { niveau: "membre", uid: u.id };
+        if (p && p.approved === true) return { niveau: "interne", uid: u.id };
         return { niveau: "anonyme", uid: u.id };
       }
     } catch (_) { /* jeton invalide → anonyme */ }
@@ -81,11 +86,21 @@ async function noter(l: Record<string, unknown>) {
   if (l.refus) { try { await sbAdmin.rpc("mail_surveiller"); } catch (_) { /* */ } }
 }
 /* Renvoie un message d'erreur si l'envoi est refusé, sinon "". */
-async function controler(req: Request, acces: Acces, dest: string[], modele: string, from: string): Promise<{ refus: string; from: string }> {
+async function controler(req: Request, acces: Acces, dest: string[], modele: string, from: string, app = ""): Promise<{ refus: string; from: string; interdit?: boolean }> {
   if (acces.niveau === "serveur" || acces.niveau === "proprio") return { refus: "", from };
   const nb = dest.length;
-  if (acces.niveau === "membre") {
+  if (acces.niveau === "membre" || acces.niveau === "interne") {
+    /* 14/12/2026 : membre empêché d'écrire au trésorier depuis l'app CA (table mail_blocages).
+       Seuls les envois marqués « app: ca » sont concernés : les mails de la caisse passent toujours. */
+    if (app === "ca") {
+      const { data: bloque } = await sbAdmin.rpc("mail_bloque", { p_uid: acces.uid, p_dest: dest.map((d) => String(d).toLowerCase().trim()), p_app: "ca" });
+      if (bloque === true) return { refus: "Non autorisé.", from, interdit: true };
+    }
     if (await compter({ compte: acces.uid as string }) + nb > LIMITE_MEMBRE_H) return { refus: "Limite atteinte : " + LIMITE_MEMBRE_H + " destinataires par heure. Réessayez plus tard.", from };
+    if (acces.niveau === "interne") {
+      const { data: connus } = await sbAdmin.rpc("mail_dest_connus", { p: dest.map((d) => String(d).toLowerCase().trim()) });
+      if (Number(connus ?? 0) < nb) return { refus: "Non autorisé : l'envoi vers cette adresse est réservé aux membres du CA.", from, interdit: true };
+    }
     return { refus: "", from };
   }
   const ip = ipDe(req);
@@ -689,7 +704,7 @@ serve(async (req) => {
 
     /* ---- Contrôle de l'appelant (anti-spam) ---- */
     const acces = await quiAppelle(req);
-    const ctl = await controler(req, acces, dest.map((d: unknown) => String(d)), corps.modele ? String(corps.modele) : "", String(from || FROM_DEFAULT));
+    const ctl = await controler(req, acces, dest.map((d: unknown) => String(d)), corps.modele ? String(corps.modele) : "", String(from || FROM_DEFAULT), String(corps.app ?? ""));
     const estUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(acces.uid ?? ""));
     const trace = { niveau: acces.niveau, uid: estUuid ? acces.uid : null, compte: acces.uid, ip: ipDe(req).slice(0, 60), nb: dest.length,
       origine: (req.headers.get("origin") ?? "").slice(0, 80) || null, modele: corps.modele ? String(corps.modele).slice(0, 40) : null,
@@ -697,7 +712,7 @@ serve(async (req) => {
     if (ctl.refus) {
       await noter({ ...trace, refus: ctl.refus.slice(0, 120) });
       return new Response(JSON.stringify({ error: ctl.refus }), {
-        status: acces.niveau === "anonyme" ? 403 : 429, headers: { ...CORS, "Content-Type": "application/json" },
+        status: (acces.niveau === "anonyme" || ctl.interdit) ? 403 : 429, headers: { ...CORS, "Content-Type": "application/json" },
       });
     }
     from = ctl.from;

@@ -61,7 +61,8 @@ Deno.serve(async (req) => {
     const meta = (await rest("ca_meta?id=eq.1&select=bilan_etat,bilan_actif,secretaires,bilan_relance_le"))[0] || {};
     const moi = membres.find((m: any) => m.id === uid);
     const secretaires: string[] = Array.isArray(meta.secretaires) ? meta.secretaires : [];
-    const autorise = !!moi && moi.role !== "coopte" && (
+    /* 14/12/2026 : la personne doit encore être membre active */
+    const autorise = !!moi && moi.statut === "actif" && moi.role !== "coopte" && (
       moi.role === "owner" ||
       String(moi.fonction || "").toLowerCase().startsWith("secr") ||
       secretaires.includes(uid)

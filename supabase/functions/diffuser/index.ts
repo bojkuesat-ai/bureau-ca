@@ -93,8 +93,10 @@ Deno.serve(async (req) => {
   const { data: u } = await admin.auth.getUser(jeton);
   const user = u?.user;
   if (!user) return json({ error: "Session invalide." }, 401);
-  const { data: moi } = await admin.from("ca_membres").select("id, role, statut").eq("id", user.id).maybeSingle();
+  const { data: moi } = await admin.from("ca_membres").select("id, role, statut, fonction").eq("id", user.id).maybeSingle();
   if (!moi || moi.statut !== "actif" || moi.role === "proprietaire") return json({ error: "Réservé aux membres actifs de l'espace CA." }, 403);
+  /* 14/12/2026 : les envois groupés sont réservés aux membres du CA (pas aux coopté·es). */
+  if (moi.role === "coopte" || /^coopt/i.test(String(moi.fonction ?? "").trim())) return json({ error: "Réservé aux membres du CA." }, 403);
 
   let b: any = {};
   try { b = await req.json(); } catch { return json({ error: "Requête illisible." }, 400); }
@@ -134,7 +136,7 @@ Deno.serve(async (req) => {
         const u = await lienDesabo(to);
         h = h.split("{{DESABO}}").join(u ? '<p style="color:#bbb;font-size:11px;margin-top:14px">Vous recevez ce message en tant que contact du Bureau étudiant. <a href="' + u + '" style="color:#999">Se désabonner</a>.</p>' : "");
       }
-      const base: any = { to, subject, html: h }; if (from) base.from = from;
+      const base: any = { to, subject, html: h, app: "ca" }; if (from) base.from = from;   // « app: ca » : voir mail_blocages dans send-email
       if (avec) {
         try { const r = await fetch(`${SB_URL}/functions/v1/send-email`, { method: "POST", headers, body: JSON.stringify({ ...base, attachments: pieces }) }); bon = r.ok; } catch { bon = false; }
         if (bon) okAvecPiece++;

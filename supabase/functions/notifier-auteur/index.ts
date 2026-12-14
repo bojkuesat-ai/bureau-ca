@@ -69,6 +69,9 @@ Deno.serve(async (req) => {
   const meta = await lire("ca_meta?id=eq.1&select=direction");
   const designes: string[] = Array.isArray(meta?.[0]?.direction) ? meta[0].direction : [];
   if (!designes.includes(appelant)) return repondre(req, { error: "reserve a la mediation" }, 403);
+  // 14/12/2026 : la personne doit encore etre membre active
+  const moiStatut = await lire(`ca_membres?id=eq.${encodeURIComponent(appelant)}&select=statut`);
+  if (moiStatut?.[0]?.statut !== "actif") return repondre(req, { error: "compte non actif" }, 403);
 
   // ---- 3. Quel fil ? ----
   let fil = "";
