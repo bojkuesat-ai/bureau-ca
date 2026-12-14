@@ -507,7 +507,7 @@ function cidSur(v: unknown): string {
 }
 
 function messageBrut(o: {
-  from: string; to: string[]; replyTo: string; subject: string; html: string; pj: Piece[];
+  from: string; to: string[]; replyTo: string[]; subject: string; html: string; pj: Piece[];
 }): string {
   const enc = new TextEncoder();
   const mixte = "----ca-" + crypto.randomUUID().replace(/-/g, "");
@@ -517,7 +517,7 @@ function messageBrut(o: {
   const L: string[] = [];
   L.push("From: " + enteteExpediteur(o.from));
   L.push("To: " + o.to.join(", "));
-  L.push("Reply-To: " + o.replyTo);
+  L.push("Reply-To: " + o.replyTo.join(", "));
   L.push("Subject: " + enteteEncodee(o.subject));
   L.push("MIME-Version: 1.0");
   L.push('Content-Type: multipart/mixed; boundary="' + mixte + '"');
@@ -674,7 +674,13 @@ serve(async (req) => {
       }
     }
     const replyDefaut = (R.adresses.size && R.reply) ? R.reply : REPLY_DEFAUT;
-    const replyFinal = (reply_to && !R.adresses.has(String(reply_to).toLowerCase().trim())) ? String(reply_to) : replyDefaut;
+    /* 14/12/2026 : reply_to peut contenir plusieurs adresses (liste, ou « a@x, b@y ») :
+       les réponses vont alors à toutes (5 au plus). Adresses invalides ou retirées ignorées. */
+    const replyListe = (Array.isArray(reply_to) ? reply_to : String(reply_to ?? "").split(/[,;]/))
+      .map((x: unknown) => String(x ?? "").trim())
+      .filter((x: string) => /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(x) && !R.adresses.has(x.toLowerCase()))
+      .slice(0, 5);
+    const replyFinal: string[] = replyListe.length ? replyListe : [replyDefaut];
     if (dest.length > 20) {
       return new Response(JSON.stringify({ error: "20 destinataires maximum par appel" }), {
         status: 400, headers: { ...CORS, "Content-Type": "application/json" },
@@ -734,7 +740,7 @@ serve(async (req) => {
       FromEmailAddress: expediteur,
       Destination: { ToAddresses: dest },
       Content: contenu,
-      ReplyToAddresses: [replyFinal],
+      ReplyToAddresses: replyFinal,
     };
     const payload = JSON.stringify(body);
 
