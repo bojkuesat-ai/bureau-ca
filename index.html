@@ -1676,6 +1676,7 @@ async function loadBilans(){
   try{ const c=await sb.rpc("ca_bilans_nb_deposes"); S.meta.bilanNbDeposes=(c&&typeof c.data==="number")?c.data:(S.meta.bilanSubmitters||[]).length; }catch(e){ S.meta.bilanNbDeposes=(S.meta.bilanSubmitters||[]).length; } }
 async function loadJournal(){ try{ const {data}=await sb.from("ca_journal").select("*").order("created_at",{ascending:false}); S.journal=(data||[]).map(j=>({ts:j.created_at,who:j.who,txt:j.txt})); }catch(e){} }
 async function loadBudgets(){ try{ const bs=await sb.from("ca_budgets").select("*").order("created_at",{ascending:false}); const bv=await sb.from("ca_budget_votes").select("*"); const vl=(bv&&bv.data)||[]; S.budgets=(((bs&&bs.data))||[]).map(b=>({id:b.id,titre:b.titre,type:b.type,cout:b.cout,desc:b.description,demandeur:b.demandeur,statut:b.statut,creeParId:b.cree_par,rappelLe:b.rappel_le,rappelProg:b.rappel_prog_at,decidePar:b.decide_par,decideLe:b.decide_le,pdfPath:b.pdf_path||"",reserve:(b.reserve_tresorier==null?null:String(b.reserve_tresorier)),motifForce:String(b.motif_force||""),certifiePar:String(b.certifie_par||""),certifieId:b.certifie_id||null,certifieLe:b.certifie_le||null,seanceLe:b.seance_le||null,origineCertif:String(b.origine_certif||""),certifCode:b.certif_code||"",confirmCode:b.confirm_code||"",parent:b.parent_budget_id||null,creeLe:b.created_at||null,votes:vl.filter(v=>v.budget_id===b.id).map(v=>({nom:v.nom,choix:v.choix,membreId:v.membre_id,le:v.created_at||null}))})); }catch(e){ S.budgets=[]; }
+  try{ const su=await sb.from("ca_suspensions").select("*").order("created_at",{ascending:true}); S.suspensions=(su&&!su.error&&su.data)||[]; }catch(e){ S.suspensions=[]; }
   try{ const rr=await sb.from("ca_budget_reserves").select("*").order("created_at",{ascending:true}); S.resBud=(rr&&!rr.error&&rr.data)||[]; S.resBudErr=(rr&&rr.error)?rr.error.message:null; }catch(e){ S.resBud=[]; S.resBudErr=String(e); } }
 async function loadVotes(){ try{ const vs=await sb.from("ca_votes").select("*").order("created_at",{ascending:false}); const vo=await sb.from("ca_vote_options").select("*"); const vb=await sb.from("ca_vote_ballots").select("*"); const ol=(vo&&vo.data)||[],bl=(vb&&vb.data)||[]; S.votes=(((vs&&vs.data))||[]).map(v=>{ const up=(S.admins||[]).find(a=>a.id===v.cree_par); return {id:v.id,question:v.question,statut:v.statut,docs:Array.isArray(v.docs)?v.docs:[],creeParId:v.cree_par,rappelLe:v.rappel_le,rappelProg:v.rappel_prog_at,creePar:up?((up.prenom||"")+" "+(up.nom||"")).trim():"",options:ol.filter(o=>o.vote_id===v.id).map(o=>({id:o.id,label:o.label})),voters:bl.filter(b=>b.vote_id===v.id).map(b=>({nom:b.nom,optionId:b.option_id,membreId:b.membre_id}))}; }); }catch(e){ S.votes=[]; } }
 async function loadEvenements(){ try{ const {data}=await sb.from("ca_evenements").select("*").order("created_at",{ascending:false}); S.evenements=(data||[]).map(e=>({id:e.id,titre:e.titre,date:e.date,lieu:e.lieu,heure:e.heure||"",responsable:e.responsable,rappelLe:e.rappel_le,rappelProg:e.rappel_prog_at,budgetPrevu:e.budget_prevu,budgetReel:e.budget_reel,checklist:e.checklist||[],notes:e.notes})); }catch(e){ S.evenements=[]; } }
@@ -3868,7 +3869,10 @@ function tabBudgets(){
     <p class="du" style="margin:6px 0 0">Un budget soumis au vote est toujours notifié par e-mail — ${destinatairesCA().length} destinataire(s) actuellement.</p>
     <div class="row-btn"><button class="btn" data-action="add-budget">Soumettre au vote</button>${(!estCoopte())?`<button class="btn ghost" data-action="add-budget-ca" style="border-color:var(--green);color:var(--green)">✓ Voté en CA physique</button>`:""}<button class="btn ghost" data-action="budgets-pdf">⬇ Export PDF</button></div></div>`;
   const badge={vote:["open","En vote"],approuve:["ok","Approuvé"],refuse:["no","Refusé"],attente_tresorier:["open","⏳ En attente du trésorier"]};
-  if(S.budgets.length===0) return stats+compose+`<div class="empty">Aucune demande. Soumettez un budget ou un projet au vote.</div>`;
+  const suspB=maSuspension("budgets");
+  const composeOk=suspB?`<div role="alert" style="background:#a4161a;color:#fff;border-radius:10px;padding:12px 14px;margin:0 0 14px;font-size:15px;line-height:1.45"><b>\u26d4 ${esc(suspB.texte)}</b></div>`:compose;
+  const tete=stats+blocSuspensionsPresidente()+composeOk;
+  if(S.budgets.length===0) return tete+`<div class="empty">Aucune demande. Soumettez un budget ou un projet au vote.</div>`;
   const list=S.budgets.map(b=>{
     const count=ch=>b.votes.filter(x=>x.choix===ch).length; const open=b.statut==="vote";
     const [cls,label]=badge[b.statut]; const mien=monVoteBudget(b);
@@ -3898,7 +3902,7 @@ function tabBudgets(){
       ${peutDecider?`<div class="foot-line">${open?`${(effectif&&regle162(b).approuve)?`<button class="chip" data-action="bdecide" data-id="${b.id}" data-st="approuve">✓ Approuver</button>`:""}<button class="chip" data-action="bdecide" data-id="${b.id}" data-st="refuse">✕ Refuser</button>`:`<button class="link" data-action="bdecide" data-id="${b.id}" data-st="vote">Rouvrir le vote</button>`}
         <button class="link" data-action="del-budget" data-id="${b.id}" style="margin-left:auto">Supprimer</button></div>`:""}</div>`;
   }).join("");
-  return stats+compose+list;
+  return tete+list;
 }
 
 /* ---- onglet PROCURATION ----
@@ -5970,6 +5974,28 @@ const RES_NIV={remarque:["Remarque","var(--slate)"],reserve:["Réserve","var(--s
 /* 14/12/2026 : les blocages « décision du CA » (niveau decision_ca) ne sont pas des réserves du
    trésorier : exclus de ces listes, affichés à part ; seule la Présidente peut les lever. */
 function reservesBud(id){ return (S.resBud||[]).filter(r=>String(r.budget_id)===String(id)&&r.niveau!=="decision_ca"); }
+/* 14/12/2026 : suspension d'un membre par décision du CA (demandes de budget, urgences) ; levée : Présidente seule */
+function maSuspension(portee){ const me=S.session&&S.session.id; return (S.suspensions||[]).find(x=>x.membre_id===me&&!x.levee_at&&(x.portee||[]).indexOf(portee)>=0)||null; }
+function blocSuspensionsPresidente(){
+  if(!estPresidente()) return "";
+  const L=(S.suspensions||[]).filter(x=>!x.levee_at); if(!L.length) return "";
+  return `<div style="margin:0 0 14px;padding:10px 12px;border:1px solid #a4161a;border-radius:10px"><p class="by" style="margin:0"><b>\u26d4 Suspensions d\u00e9cid\u00e9es par le CA</b></p>`
+    +L.map(x=>{ const m=(S.admins||[]).find(a=>a.id===x.membre_id); const nom=m?((m.prenom||"")+" "+(m.nom||"")).trim():"Membre";
+      return `<div style="margin:8px 0 0"><p style="margin:0;font-size:14px"><b>${esc(nom)}</b> \u2014 ${esc(dateFR(x.created_at))}</p><p class="du" style="margin:3px 0 0">${esc(x.texte)}</p>
+        <button class="btn ghost sm" style="margin-top:6px" data-action="susp-lever" data-id="${esc(x.id)}">Lever la suspension</button></div>`; }).join("")+`</div>`;
+}
+async function leverSuspension(id){
+  if(!sb) return;
+  const x=(S.suspensions||[]).find(y=>String(y.id)===String(id)); if(!x||x.levee_at) return;
+  if(!estPresidente()){ modaleInfo("Seule la Pr\u00e9sidente peut lever une suspension d\u00e9cid\u00e9e par le CA.","Lev\u00e9e impossible"); return; }
+  const m=(S.admins||[]).find(a=>a.id===x.membre_id); const nom=m?((m.prenom||"")+" "+(m.nom||"")).trim():"ce membre";
+  const note=await modaleSaisie("Lever la suspension de "+nom+" ? Ses demandes de budget et ses demandes urgentes redeviennent possibles. Commentaire (facultatif) :","Lever la suspension",""); if(note===null) return;
+  const u=await sb.from("ca_suspensions").update({levee_at:new Date().toISOString(), levee_par:(S.session&&S.session.sig)||"Pr\u00e9sidente", levee_note:String(note||"").trim()||null}).eq("id",x.id).is("levee_at",null).select("id");
+  if(u&&u.error){ modaleInfo("Lev\u00e9e impossible : "+u.error.message,"Lev\u00e9e non enregistr\u00e9e"); return; }
+  if(!u||!u.data||!u.data.length){ modaleInfo("Le serveur a refus\u00e9 la lev\u00e9e (seule la Pr\u00e9sidente peut le faire, avec la double authentification).","Lev\u00e9e non enregistr\u00e9e"); return; }
+  logAct("Suspension lev\u00e9e par la Pr\u00e9sidente : "+nom);
+  await loadBudgets(); render(); modaleInfo("Suspension lev\u00e9e.","Suspension lev\u00e9e");
+}
 function decisionsCABud(id){ return (S.resBud||[]).filter(r=>String(r.budget_id)===String(id)&&r.niveau==="decision_ca"); }
 function banniereDecisionCA(b){
   if(S.resBudErr) return "";
@@ -7594,7 +7620,8 @@ ${sections||"<p>Aucun retour.</p>"}
     case "rsvp": { if(!sb) break; const r=await sb.from("ca_dispos").upsert({creneau_id:id,membre_id:S.session.id,nom:me.sig,statut:el.dataset.st},{onConflict:"creneau_id,membre_id"}); if(r&&r.error){ if(window.alert) window.alert("Disponibilité non enregistrée : "+r.error.message); break; } await loadCreneaux(); render(); break; }
     case "del-creneau": if(!estSecretaire()){ if(window.alert) window.alert("Seul le secr\u00e9tariat peut retirer un cr\u00e9neau."); break; } if(!sb) break; await sb.from("ca_creneaux").delete().eq("id",id); await loadCreneaux(); render(); break;
     /* budgets */
-    case "add-budget": { const t=val("b_titre").trim(); if(!t||!sb) return; const cout=parseFloat(String(val("b_cout")).replace(",","."))||0;
+    case "add-budget": { const t=val("b_titre").trim(); if(!t||!sb) return;
+      { const su=maSuspension("budgets"); if(su){ modaleInfo(su.texte,"Demande impossible"); break; } } const cout=parseFloat(String(val("b_cout")).replace(",","."))||0;
       const evt=await modaleEvenementBudget(t);
       const ins=await sb.from("ca_budgets").insert(Object.assign({titre:t,type:val("b_type"),cout:cout,description:val("b_desc").trim(),demandeur:me.sig,statut:"vote",cree_par:S.session.id}, evt?{evt_titre:evt.titre,evt_date:evt.date,evt_heure:evt.heure}:{})).select("id").single();
       if(ins&&ins.error){ modaleInfo("La demande n'a pas pu être enregistrée : "+ins.error.message); break; }
@@ -7671,6 +7698,7 @@ ${sections||"<p>Aucun retour.</p>"}
     case "res-nouv": { await emettreReserveCA(id); break; }
     case "res-lever": { await leverReserveCA(id); break; }
     case "dca-lever": { await leverDecisionCA(id); break; }
+    case "susp-lever": { await leverSuspension(id); break; }
     case "del-budget": {
       const bd=(S.budgets||[]).find(x=>x.id===id);
       const diag=[];
