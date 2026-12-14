@@ -9329,9 +9329,14 @@ function budgetObligatoire(uid){
   return !!c.budgetOblig;
 }
 // budget utilisable pour une dépense à cette date ? (gel par réserve suspensive, date de fin)
+/* 14/12/2026 : budget bloqué par DÉCISION DU CA (pas une réserve du trésorier) : le serveur renvoie
+   « DECISION_CA:<message> » ; on n'affiche que le message du CA. Seule la Présidente peut le lever. */
+const gelCA = b => !!(b && /^DECISION_CA:/.test(String(b.gel || "")));
+const gelCAMsg = b => String((b && b.gel) || "").replace(/^DECISION_CA:/, "");
 function budgetEtat(b, dateDep){
   if(!b) return { ok:false, raison:"budget introuvable ou plus approuvé" };
   if(b.cloture) return { ok:false, raison:"budget clôturé le " + fdate(String(b.cloture).slice(0,10)) };
+  if(gelCA(b)) return { ok:false, gele:true, ca:true, raison:gelCAMsg(b) };
   if(b.gel) return { ok:false, gele:true, raison:"en attente de levée de la réserve du trésorier : " + b.gel };
   if(b.fin && dateDep && String(dateDep) > b.fin) return { ok:false, raison:"utilisable jusqu'au " + fdate(b.fin) + " seulement" };
   return { ok:true };
@@ -9342,7 +9347,7 @@ const urgCfg = uid => ({ limite: Math.max(0, parseInt(comptaCfg().urgLimiteMois,
                         geles: budgetsGelesDe(uid) });
 // budgets du membre gelés par une réserve suspensive : ils bloquent aussi ses demandes urgentes
 const budgetsGelesDe = uid => budgetsDe(uid).filter(b => b.gel && !b.cloture);
-const msgUrgGel = geles => "Les demandes urgentes sont bloquées : votre budget « " + geles.map(b => b.titre).join(" », « ")
+const msgUrgGel = geles => geles.some(gelCA) ? geles.filter(gelCA).map(gelCAMsg).join(" ") : "Les demandes urgentes sont bloquées : votre budget « " + geles.map(b => b.titre).join(" », « ")
   + " » est suspendu par une réserve du trésorier (" + geles.map(b => b.gel).join(" · ") + "). Contactez le trésorier.";
 const moisCourant = () => dateLocale().slice(0,7);
 function urgencesDe(uid, duMois){
@@ -9359,7 +9364,8 @@ function jaugeHTML(b, ajout){
   const etat = b.cloture ? `<div class="bud-txt"><span class="warn">Budget clôturé</span> le ${fdate(String(b.cloture).slice(0,10))}${Math.max(0, b.cout - (b.paye||0) - (b.valide||0) - (b.attente||0)) > 0.005 ? " — économie de " + euro(Math.max(0, b.cout - (b.paye||0) - (b.valide||0) - (b.attente||0))) : ""}.</div>` : b.gel ? `<div class="bud-txt"><span class="ko">Gelé</span> — en attente de levée de la réserve du trésorier : ${esc(b.gel)}</div>`
     : (b.fin && dateLocale() > b.fin ? `<div class="bud-txt"><span class="warn">Clôturé le ${fdate(b.fin)}</span> : il ne couvre plus les dépenses postérieures.</div>`
     : (b.fin ? `<div class="bud-txt">Utilisable jusqu'au ${fdate(b.fin)}.</div>` : ""));
-  return `<div class="bud-bar ${cls}"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>
+  const blocCA = gelCA(b) ? `<div class="bud-txt" style="background:#3d0f12;border:1px solid #c0393b;border-radius:9px;padding:8px 10px;margin:0 0 6px"><b class="ko">⛔ Budget bloqué — décision du CA</b><br>${esc(gelCAMsg(b))}</div>` : "";
+  return `${blocCA}<div class="bud-bar ${cls}"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div>
     <div class="bud-txt">${esc(b.titre||"Budget")} : <b>${euro(cons)}</b> engagés sur <b>${euro(cout)}</b> — reste <b>${euro(reste)}</b>${
       ajout ? ` · après cette demande : <span class="${cls}">${euro(cout - apres)} (${pct} %)</span>` : ` (${cout>0?Math.round(cons/cout*100):0} %)`}${detail}</div>${etat}`;
 }
@@ -9372,7 +9378,8 @@ function avertBudget(bid, delta){
   const morceaux = [];
   if(apres > b.cout + 0.005) morceaux.push("le budget « " + b.titre + " » " + (Math.abs(delta) < 0.005 ? "est déjà" : "passera")
     + " à " + pct + " % (" + euro(apres) + " sur " + euro(b.cout) + ", dépassement de " + euro(apres - b.cout) + ")");
-  if(b.gel) morceaux.push("le budget « " + b.titre + " » est gelé par une réserve suspensive : " + b.gel);
+  if(gelCA(b)) morceaux.push("le budget « " + b.titre + " » est bloqué par décision du CA : " + gelCAMsg(b));
+  else if(b.gel) morceaux.push("le budget « " + b.titre + " » est gelé par une réserve suspensive : " + b.gel);
   return morceaux.length ? "⚠ Attention : " + morceaux.join(" ; ") + "." : "";
 }
 const PFX_BUD = { f:{ montant:"#f_amount", date:"#f_date" }, fd:{ montant:"#fd_amount", date:"#fd_dateDem" } };
@@ -9397,13 +9404,14 @@ function majBudgetForm(px){
   sel.innerHTML = `<option value="">${oblig && !isTreso() ? "— Choisir un budget —" : "— Aucun budget —"}</option>`
     + liste.map(b => { const et = budgetEtat(b, dDep);
         return `<option value="${esc(b.id)}"${et.ok ? "" : " disabled"}>${esc(b.titre)} · ${et.ok
-          ? "reste " + esc(euro(b.cout - b.consomme)) + " sur " + esc(euro(b.cout)) : esc(et.gele ? "gelé" : "indisponible")}</option>`; }).join("");
+          ? "reste " + esc(euro(b.cout - b.consomme)) + " sur " + esc(euro(b.cout)) : esc(et.ca ? "bloqué (décision du CA)" : et.gele ? "gelé" : "indisponible")}</option>`; }).join("");
   if(cur && utilisables.some(b => b.id === cur)) sel.value = cur;
   else if(utilisables.length === 1 && oblig && !isTreso()) sel.value = utilisables[0].id;
   const montant = parseFloat(String($(PFX_BUD[px].montant).value).replace(",", ".")) || 0;
   const b = budgetParId(sel.value);
   const bloques = liste.filter(x => !budgetEtat(x, dDep).ok)
-    .map(x => `<div class="bud-txt"><span class="warn">« ${esc(x.titre)} » indisponible</span> : ${esc(budgetEtat(x, dDep).raison)}.</div>`).join("");
+    .map(x => gelCA(x) ? `<div class="bud-txt"><span class="ko">⛔ ${esc(gelCAMsg(x))}</span></div>`
+      : `<div class="bud-txt"><span class="warn">« ${esc(x.titre)} » indisponible</span> : ${esc(budgetEtat(x, dDep).raison)}.</div>`).join("");
   $("#" + px + "_budJauge").innerHTML = (b ? jaugeHTML(b, montant)
     : (oblig && !isTreso() ? `<div class="bud-txt">${utilisables.length ? "Choisissez le budget de cette dépense." : "<span class=\"warn\">Aucun budget utilisable à votre nom.</span>" + (urgCfg(uid).geles.length ? "" : " Si la dépense est urgente, activez « Demande urgente — hors budget ».")}</div>` : ""))
     + bloques
@@ -9588,6 +9596,7 @@ function verifierBudgetMembre(uid, bid, montant, dateDep, ancien){
   }
   const b = budgetParId(bid);
   const et = budgetEtat(b, dateDep);
+  if(!et.ok && et.ca) throw new Error(et.raison);
   if(!et.ok) throw new Error("Budget « " + (b ? b.titre : "?") + " » indisponible : " + et.raison
     + (et.gele ? ". Les demandes urgentes sont aussi bloquées tant que la réserve n'est pas levée." : ". Si la dépense est urgente, utilisez une demande urgente hors budget."));
   // la demande modifiée compte déjà dans la consommation de son budget : on la retire du calcul
@@ -9600,6 +9609,7 @@ function verifierBudgetMembre(uid, bid, montant, dateDep, ancien){
 }
 function verifierUrgence(uid, nouvelle){
   const uc = urgCfg(uid);
+  if(nouvelle && uc.geles.some(gelCA)) throw new Error(msgUrgGel(uc.geles));
   if(uc.off) throw new Error("Les demandes urgentes hors budget ne sont pas ouvertes pour votre compte. Contactez le trésorier.");
   if(nouvelle && uc.geles.length) throw new Error(msgUrgGel(uc.geles));
   if(nouvelle && uc.limite && urgencesDe(uid, true).length >= uc.limite)
@@ -13367,10 +13377,21 @@ async function prevenirCARetour(id){
 }
 
 /* ---------- réserves du trésorier sur un budget ---------- */
-const RES_NIVEAU = { remarque:["Remarque","var(--muted)"], reserve:["Réserve","var(--amber)"], defavorable:["Avis défavorable","var(--red)"] };
+const RES_NIVEAU = { remarque:["Remarque","var(--muted)"], reserve:["Réserve","var(--amber)"], defavorable:["Avis défavorable","var(--red)"],
+  decision_ca:["Budget bloqué — décision du CA","var(--red)"] };
+/* 14/12/2026 : décision du CA (blocage) affichée à part ; le trésorier ne peut ni la modifier ni la lever. */
+function blocDecisionCA(b){
+  const L = reservesDe(b.id).filter(r => r.niveau === "decision_ca"); if(!L.length) return "";
+  return L.map(r => r.levee_at
+    ? `<div class="b-attr" style="opacity:.7"><div class="bud-txt"><b>Blocage par décision du CA</b> — levé le ${fstamp(r.levee_at)} par ${esc(r.levee_par || "")}${r.levee_note ? " — " + esc(r.levee_note) : ""}</div><div class="bud-txt" style="text-decoration:line-through">${esc(r.texte)}</div></div>`
+    : `<div class="b-attr" style="background:#3d0f12;border:1px solid #c0393b;border-radius:10px;padding:10px 12px">
+        <div class="bud-txt"><b class="ko">⛔ Budget bloqué — décision du CA</b> <span class="hint" style="margin:0">— ${esc(r.auteur || "Conseil d'administration")}, ${fstamp(r.created_at)}</span></div>
+        <div style="font-size:13.5px;margin-top:4px">${esc(r.texte)}</div>
+        <div class="hint" style="margin:4px 0 0">Seule la Présidente peut lever ce blocage (dans l'app du CA).</div></div>`).join("");
+}
 function blocReserves(b){
   if(state.resErr) return "";
-  const liste = reservesDe(b.id);
+  const liste = reservesDe(b.id).filter(r => r.niveau !== "decision_ca");
   const lignes = liste.map(r => {
     const [lib, coul] = RES_NIVEAU[r.niveau] || [r.niveau, "var(--muted)"];
     const levee = !!r.levee_at;
@@ -13384,7 +13405,7 @@ function blocReserves(b){
     </div>`;
   }).join("");
   const gele = liste.some(r => r.suspensive && !r.levee_at);
-  return `<div class="b-attr">
+  return `${blocDecisionCA(b)}<div class="b-attr">
     <div class="bud-txt"><b>Réserves du trésorier</b>${gele ? ` · <span class="ko">budget gelé tant que la réserve suspensive n'est pas levée</span>` : ""}</div>
     ${lignes || `<div class="hint" style="margin:0">Aucune réserve.</div>`}
     ${isTreso() ? `<div><button class="btn ghost sm" data-baction="resnouv" data-id="${esc(b.id)}">Émettre une réserve</button></div>` : ""}
@@ -13888,8 +13909,9 @@ function lignesRapportBudget(){
   });
 }
 const urgencesAssumees = () => (state.items||[]).filter(i => i.hors_budget && !i.budget_id && i.status !== "Refusée");
-const resTexte = r => ((RES_NIVEAU[r.niveau]||[r.niveau])[0]) + (r.suspensive ? " suspensive" : " informative") + " : " + r.texte
-  + (r.suspensive && r.condition ? " (condition : " + r.condition + ")" : "")
+const resTexte = r => (r.niveau === "decision_ca" ? "Budget bloqué — décision du CA : " + r.texte
+  : ((RES_NIVEAU[r.niveau]||[r.niveau])[0]) + (r.suspensive ? " suspensive" : " informative") + " : " + r.texte
+  + (r.suspensive && r.condition ? " (condition : " + r.condition + ")" : ""))
   + (r.levee_at ? " — levée le " + fdate(String(r.levee_at).slice(0,10)) + (r.levee_note ? " (" + r.levee_note + ")" : "") : " — active");
 if($("#budRapportCsv")) $("#budRapportCsv").onclick = () => {
   const L = lignesRapportBudget().filter(x => !x.b.parent);
@@ -14493,7 +14515,7 @@ function blocBudgetEdition(it){
   const opts = liste.map(b => { const et = budgetEtat(b, it.expense_date);
     const dejaDedans = compteBudget(it) && actuel === b.id ? Number(it.amount||0) : 0;
     return `<option value="${esc(b.id)}"${b.id === actuel ? " selected" : ""}${et.ok || b.id === actuel ? "" : " disabled"}>${esc(b.titre)} · ${
-      et.ok ? "reste " + esc(euro(b.cout - b.consomme + dejaDedans)) : esc(et.gele ? "gelé" : "indisponible")}</option>`; }).join("");
+      et.ok ? "reste " + esc(euro(b.cout - b.consomme + dejaDedans)) : esc(et.ca ? "bloqué (décision du CA)" : et.gele ? "gelé" : "indisponible")}</option>`; }).join("");
   const perdu = actuel && !liste.some(b => b.id === actuel) ? `<option value="${esc(actuel)}" selected disabled>Budget actuel introuvable ou plus approuvé</option>` : "";
   return `<div class="field"><label for="ed_budget">Budget</label>
     <select id="ed_budget"><option value="">${budgetObligatoire(it.user_id) ? "— Choisir un budget —" : "— Aucun budget —"}</option>${perdu}${opts}</select>

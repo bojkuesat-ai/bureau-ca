@@ -3872,7 +3872,7 @@ function tabBudgets(){
   const list=S.budgets.map(b=>{
     const count=ch=>b.votes.filter(x=>x.choix===ch).length; const open=b.statut==="vote";
     const [cls,label]=badge[b.statut]; const mien=monVoteBudget(b);
-    return `<div class="vote">${banniereReserveCA(b)}<div class="vote-h"><div><h4 class="serif">${esc(b.titre)}</h4>
+    return `<div class="vote">${banniereDecisionCA(b)}${banniereReserveCA(b)}<div class="vote-h"><div><h4 class="serif">${esc(b.titre)}</h4>
       <p class="b-meta"><span class="b-type">${esc(b.type)}</span>${b.cout>0?`<span class="b-cost">${eur(b.cout)}</span>`:""}${b.demandeur?`<span class="by" style="margin:0">par ${esc(b.demandeur)}</span>`:""}</p>${b.parent?`<p class="by" style="margin:4px 0 0;color:var(--stamp)"><b>Complément du budget « ${esc(((S.budgets||[]).find(x=>String(x.id)===String(b.parent))||{}).titre||"?")} »</b> — s'il est approuvé, ce montant s'ajoute au budget d'origine dans la Caisse.</p>`:""}</div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px"><span class="badge ${cls}">${label}</span>${(b.statut!=="vote"&&b.statut!=="attente_tresorier")?`<span class="badge" style="background:transparent;border:1px solid ${budgetPresentiel(b)?"var(--green)":"var(--slate)"};color:${budgetPresentiel(b)?"var(--green)":"var(--slate)"};white-space:nowrap">${budgetPresentiel(b)?"🏛 Voté en séance présentielle":"💻 Voté en ligne"}</span>`:""}</div></div>
       ${(b.statut!=="vote" && b.decidePar)?`<p class="by" style="margin:8px 0 0">${String(b.decidePar).indexOf("CA physique")===0?`<b style="color:var(--green)">✓ Approuvé à la majorité simple en CA physique</b> — enregistré par ${esc(String(b.decidePar).replace(/^CA physique · /,""))} — séance`:`${b.statut==="approuve"?"✓ Approuvé":"✕ Refusé"} par ${esc(b.decidePar)}`}${b.decideLe?" le "+dateFR(b.decideLe):""}</p>`:""}
@@ -5967,7 +5967,33 @@ function reserveInfo(b){
    Plusieurs par budget ; informative ou suspensive (le budget reste gelé dans la Caisse
    tant qu'elle n'est pas levée) ; jamais supprimées, on les lève. */
 const RES_NIV={remarque:["Remarque","var(--slate)"],reserve:["Réserve","var(--stamp)"],defavorable:["Avis défavorable","var(--red)"]};
-function reservesBud(id){ return (S.resBud||[]).filter(r=>String(r.budget_id)===String(id)); }
+/* 14/12/2026 : les blocages « décision du CA » (niveau decision_ca) ne sont pas des réserves du
+   trésorier : exclus de ces listes, affichés à part ; seule la Présidente peut les lever. */
+function reservesBud(id){ return (S.resBud||[]).filter(r=>String(r.budget_id)===String(id)&&r.niveau!=="decision_ca"); }
+function decisionsCABud(id){ return (S.resBud||[]).filter(r=>String(r.budget_id)===String(id)&&r.niveau==="decision_ca"); }
+function banniereDecisionCA(b){
+  if(S.resBudErr) return "";
+  return decisionsCABud(b.id).filter(r=>!r.levee_at).map(r=>`<div role="alert" style="background:#a4161a;color:#fff;border-radius:10px;padding:12px 14px;margin:0 0 12px;font-size:15px;line-height:1.45">
+    <b style="font-size:16px">⛔ BUDGET BLOQUÉ — DÉCISION DU CA</b>
+    <div style="margin-top:6px">${esc(r.texte)}</div>
+    <div style="margin-top:6px;font-size:13px;opacity:.9">${esc(r.auteur||"Conseil d'administration")}, ${esc(dateFR(r.created_at))} · seule la Présidente peut lever ce blocage.</div>
+    ${estPresidente()?`<div style="margin-top:10px"><button class="btn sm" style="background:#fff;color:#a4161a;border-color:#fff" data-action="dca-lever" data-id="${esc(r.id)}">Débloquer le budget</button></div>`:""}</div>`).join("")
+    + decisionsCABud(b.id).filter(r=>r.levee_at).map(r=>`<p class="du" style="margin:0 0 10px">Blocage décidé par le CA — levé le ${esc(dateFR(r.levee_at))} par ${esc(r.levee_par||"")}${r.levee_note?" — "+esc(r.levee_note):""}.</p>`).join("");
+}
+async function leverDecisionCA(resId){
+  if(!sb) return;
+  const r=(S.resBud||[]).find(x=>String(x.id)===String(resId)); if(!r||r.levee_at) return;
+  if(!estPresidente()){ modaleInfo("Seule la Présidente peut lever un blocage décidé par le CA.","Déblocage impossible"); return; }
+  const b=(S.budgets||[]).find(x=>String(x.id)===String(r.budget_id))||{};
+  const note=await modaleSaisie("Débloquer le budget « "+(b.titre||"")+" » ? Les dépenses redeviennent possibles dans la Caisse. Commentaire (facultatif) :","Débloquer le budget",""); if(note===null) return;
+  const sig=(S.session&&S.session.sig)||"Présidente";
+  const u=await sb.from("ca_budget_reserves").update({levee_at:new Date().toISOString(), levee_par:sig, levee_note:String(note||"").trim()||null}).eq("id",r.id).is("levee_at",null).select("id");
+  if(u&&u.error){ modaleInfo("Déblocage impossible : "+u.error.message,"Déblocage non enregistré"); return; }
+  if(!u||!u.data||!u.data.length){ modaleInfo("Le serveur a refusé le déblocage (seule la Présidente peut le faire, avec la double authentification).","Déblocage non enregistré"); return; }
+  logAct("Blocage du CA levé par la Présidente : "+(b.titre||""));
+  await loadBudgets(); render();
+  modaleInfo("Le budget « "+(b.titre||"")+" » est débloqué.","Budget débloqué");
+}
 function reservesBudActives(id){ return reservesBud(id).filter(r=>!r.levee_at); }
 function resLigneTxt(r){ return ((RES_NIV[r.niveau]||[r.niveau])[0])+(r.suspensive?" suspensive":"")+" : "+r.texte+(r.suspensive&&r.condition?" (condition de levée : "+r.condition+")":""); }
 /* Bandeau très visible en haut de la carte : réserve active du trésorier */
@@ -7644,6 +7670,7 @@ ${sections||"<p>Aucun retour.</p>"}
     case "bcloture": { await cloturerBudget(id, false); break; }   // 13/11/2026 : plus d'approbation hors seuil
     case "res-nouv": { await emettreReserveCA(id); break; }
     case "res-lever": { await leverReserveCA(id); break; }
+    case "dca-lever": { await leverDecisionCA(id); break; }
     case "del-budget": {
       const bd=(S.budgets||[]).find(x=>x.id===id);
       const diag=[];
