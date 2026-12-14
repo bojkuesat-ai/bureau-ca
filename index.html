@@ -10356,7 +10356,9 @@ function salleVueAccueil(){
   const aVenir=miennes.filter(r=>!salleFini(r)||(r.statut==="validee"&&!r.depart_declare_le&&!r.non_declare)).reverse();
   const passees=miennes.filter(r=>aVenir.indexOf(r)<0).slice(0,8);
   let h="";
-  if(bloc){ const rb=L.find(r=>r.id===bloc.reservation_id);
+  /* 14/12/2026 : blocage manuel (sans réservation en cause) → « Non autorisé. » seulement */
+  if(bloc&&!bloc.reservation_id){ h+=`<div class="sout-bloque" style="margin:0 0 14px">🚫 <b>Non autorisé.</b></div>`; }
+  else if(bloc){ const rb=L.find(r=>r.id===bloc.reservation_id);
     h+=`<div class="sout-bloque" style="margin:0 0 14px">🚫 <b>Vous ne pouvez plus réserver la salle.</b> Votre départ${rb?" du "+esc(salleCreneau(rb)):""} n'a pas été déclaré dans les 24 heures. Contactez ${esc(salleNomsResp())} pour être débloqué·e.</div>`; }
   if(!salleResp().length) h+=`<div class="sout-urg" style="margin:0 0 14px">Aucune responsable de la salle n'est désignée : le propriétaire doit les cocher dans Admin › Droits salle facultaire.</div>`;
   const aDeclarer=L.filter(r=>r.demandeur_id===me&&r.statut==="validee"&&!r.depart_declare_le&&now>=new Date(r.debut).getTime()-30*60000&&!r.non_declare);
@@ -10389,7 +10391,7 @@ function salleVueAccueil(){
 function salleListeBloques(){
   return (S.salleBloques||[]).map(b=>{ const a=(S.admins||[]).find(x=>x.id===b.membre_id); const r=(S.salle||[]).find(x=>x.id===b.reservation_id);
     return `<div class="doc" style="cursor:default;padding:9px 13px"><span class="meta"><p class="dt" style="font-size:13.5px">🚫 ${esc(a?((a.prenom||"")+" "+(a.nom||"")).trim():"Membre")}</p>
-      <p class="du">Bloqué·e le ${esc(fmtQuand(b.cree_le))}${r?" · départ non déclaré : "+esc(salleCreneau(r)):""}</p></span><button class="btn ghost sm" data-action="salle-debloquer" data-id="${esc(b.membre_id)}">Débloquer</button></div>`; }).join("");
+      <p class="du">Bloqué·e le ${esc(fmtQuand(b.cree_le))}${r?" · départ non déclaré : "+esc(salleCreneau(r)):!b.reservation_id?" · non autorisé·e à réserver":""}</p></span><button class="btn ghost sm" data-action="salle-debloquer" data-id="${esc(b.membre_id)}">Débloquer</button></div>`; }).join("");
 }
 function salleVueForm(){
   const jourMin=salleIsoLocal(new Date(Date.now()+SALLE_DELAI_MIN_H*3600000)), jourMax=salleIsoLocal(new Date(Date.now()+SALLE_DELAI_MAX_J*86400000));
