@@ -1296,6 +1296,7 @@ html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff
       <div class="kpi done"><div class="eyebrow">Fonctionnement</div><div class="n" id="k_fonct">0 €</div></div>
       <div class="kpi done"><div class="eyebrow">Événements annulés</div><div class="n" id="k_annul">0 €</div></div>
       <div class="kpi done"><div class="eyebrow">Remboursement étudiant</div><div class="n" id="k_etu">0 €</div></div>
+      <div class="kpi done"><div class="eyebrow">Aide sociale (CES)</div><div class="n" id="k_ces">0 €</div></div>
     </div>
     <div>
       <div class="toolbar">
@@ -1366,6 +1367,7 @@ html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff
       <div class="kpi done"><div class="eyebrow">Fonctionnement</div><div class="n" id="o_fonct">0 €</div></div>
       <div class="kpi done"><div class="eyebrow">Événements annulés</div><div class="n" id="o_annul">0 €</div></div>
       <div class="kpi done"><div class="eyebrow">Remboursement étudiant</div><div class="n" id="o_etu">0 €</div></div>
+      <div class="kpi done"><div class="eyebrow">Aide sociale (CES)</div><div class="n" id="o_ces">0 €</div></div>
       <div class="kpi"><div class="eyebrow">Autres dépenses</div><div class="n" id="o_depenses">0 €</div></div>
       <div class="kpi" id="o_repriseCard"><div class="eyebrow">Dépense CA sortant</div><div class="n" id="o_reprise">0 €</div></div>
       <div class="kpi" id="o_sortiesCard"><div class="eyebrow">Total des sorties</div><div class="n" id="o_sorties">0 €</div></div>
@@ -12056,20 +12058,20 @@ function estCodesSyllabus(i){ return i.category === CAT_CODES || RE_CODES_SYLLAB
 const catDirect = (benef, objet) => RE_CODES_SYLLABUS.test(String(benef||"") + " " + String(objet||"")) ? CAT_CODES : CAT_EVT;
 /* Ligne de la comptabilité d'une demande payée (aucun nom n'apparaît dans la Compta). */
 /* 31/12/2026 : « Remboursement étudiant » (pull, match, acompte d'activité…), demandes et dépenses de cette catégorie réunies. */
-const CAT_REMB_ETU = "Remboursement étudiant";
-const LIGNES_COMPTA = ["Événements et activités", "Codes et syllabus", "Fonctionnement", "Événements annulés", CAT_REMB_ETU];
+const CAT_REMB_ETU = "Remboursement étudiant", CAT_CES = "Aide sociale (CES)";   // CES : aides versées, même avancées par un membre
+const LIGNES_COMPTA = ["Événements et activités", "Codes et syllabus", "Fonctionnement", "Événements annulés", CAT_REMB_ETU, CAT_CES];
 function ligneCompta(i){
-  if(i.category === CAT_REMB_ETU) return CAT_REMB_ETU;
+  if(i.category === CAT_REMB_ETU || i.category === CAT_CES) return i.category;
   if(i.kind === "direct" && i.category === "Billetterie") return "Événements annulés";   // remboursements de billets
   if(i.kind === "direct" && estCodesSyllabus(i)) return "Codes et syllabus";
   if(i.kind === "direct" && i.category === CAT_FONCT) return "Fonctionnement";
   return "Événements et activités";   // frais avancés par les membres + factures d'événements
 }
-/* Les cinq cases (Aperçu « o », À traiter « k ») : mêmes totaux que la Compta. */
+/* Les six cases (Aperçu « o », À traiter « k ») : mêmes totaux que la Compta. */
 function afficherLignesCompta(pre, payes){
   const t = {}; LIGNES_COMPTA.forEach(l => t[l] = 0);
   (payes || []).forEach(i => { t[ligneCompta(i)] += Number(i.amount || 0); });
-  const ids = { "Événements et activités": "evt", "Codes et syllabus": "codes", "Fonctionnement": "fonct", "Événements annulés": "annul", [CAT_REMB_ETU]: "etu" };
+  const ids = { "Événements et activités": "evt", "Codes et syllabus": "codes", "Fonctionnement": "fonct", "Événements annulés": "annul", [CAT_REMB_ETU]: "etu", [CAT_CES]: "ces" };
   LIGNES_COMPTA.forEach(l => { const el = $("#" + pre + "_" + ids[l]); if(el) el.textContent = euro(t[l]); });
 }
 /* Choix obligatoire de la catégorie d'un paiement direct, avec confirmation. Renvoie la catégorie ou null. */
@@ -16516,8 +16518,9 @@ function agCalc(an){
     recCat[c] = (recCat[c]||0) + Number(i.amount||0); });
   const payes = (state.items||[]).filter(i => i.status === "Remboursée" && dansExercice(i.expense_date, an));
   const exps = (state.expenses||[]).filter(e => dansExercice(e.expense_date, an) && !estReprise(e) && !estPret(e));
-  const fonct = exps.reduce((s,e)=>s+Number(e.amount||0),0)
-              + payes.filter(i => ligneCompta(i) === "Fonctionnement" || (i.kind === "direct" && i.category === CAT_REMB_ETU)).reduce((s,i)=>s+Number(i.amount||0),0);
+  // les remboursements étudiants et les aides CES ne sont pas des frais de fonctionnement
+  const fonct = exps.filter(e => e.category !== CAT_REMB_ETU && e.category !== CAT_CES).reduce((s,e)=>s+Number(e.amount||0),0)
+              + payes.filter(i => ligneCompta(i) === "Fonctionnement").reduce((s,i)=>s+Number(i.amount||0),0);
   const budTitre = id => { const b = (state.budgets||[]).find(x => String(x.id) === String(id)); return b ? b.titre : "Hors budget"; };
   const com = {};
   const C = n => com[n] = com[n] || { nom:n, total:0, n:0, det:{} };
