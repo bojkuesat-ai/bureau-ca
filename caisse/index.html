@@ -16537,6 +16537,7 @@ const agEstJane = i => /\bjane\b|journ[ée]e d.accueil/i.test(String(i.object||"
 function agRubrique(i, payes){
   if(i.kind === "direct" && ligneCompta(i) === "Codes et syllabus") return AG_SYLLA;
   if(agEstTB(i)) return /crimino/i.test(String(i.object||"")) ? "Criminologie" : "Festif";   // tous les TB (cooptés compris), sauf ceux de Criminologie
+  if(!String(i.requester_position||"").trim()) return ligneCompta(i) === "Événements et activités" ? "Festif" : null;   // membre sans fonction : événements → Festif
   const n = agCommission(i.requester_position);
   if(n !== "Présidence") return n;
   if(ligneCompta(i) === "Fonctionnement") return null;   // déjà dans « frais de fonctionnement »
