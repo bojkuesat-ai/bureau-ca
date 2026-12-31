@@ -16529,13 +16529,14 @@ const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring";
 /* 31/12/2026 : présentation à l'AG seulement (les comptes annuels restent sans compensation).
    - remboursements étudiants : hors commissions, une ligne dans la vue d'ensemble ;
    - argent revenu (« Remboursement reçu » ou note de crédit) : déduit de la dépense d'origine, pas compté comme recette ;
-   - Présidence : une dépense rattachée à un budget suit la commission de ce budget, ses TB (hors cooptés)
-     et la JANE vont dans Festif et ses frais de fonctionnement (carburant…) dans « frais de fonctionnement ». */
+   - tous les TB (demandes et paiements par carte) : Festif ;
+   - Présidence : une dépense rattachée à un budget suit la commission de ce budget, la JANE va dans Festif et ses frais de fonctionnement (carburant…) dans « frais de fonctionnement ». */
 const agRetour = i => String(i.category||"").trim() === "Remboursement reçu" || /note de cr[ée]dit/i.test(String(i.object||""));
 const agEstTB = i => /\bTB\b|team building/i.test(String(i.object||"")) && !/avance|accueil/i.test(String(i.object||""));
 const agEstJane = i => /\bjane\b|journ[ée]e d.accueil/i.test(String(i.object||""));
 function agRubrique(i, payes){
   if(i.kind === "direct" && ligneCompta(i) === "Codes et syllabus") return AG_SYLLA;
+  if(agEstTB(i)) return "Festif";   // tous les TB, cooptés compris
   const n = agCommission(i.requester_position);
   if(n !== "Présidence") return n;
   if(ligneCompta(i) === "Fonctionnement") return null;   // déjà dans « frais de fonctionnement »
@@ -16547,14 +16548,14 @@ function agRubrique(i, payes){
     const m = Object.keys(par).sort((a,b) => par[b]-par[a])[0];
     if(m) return m;
   }
-  return agEstTB(i) && !/coopt/i.test(String(i.object||"")) ? "Festif" : n;   // TB hors cooptés = Festif
+  return n;
 }
 function agDetail(i, titre){
   if(i.budget_id) return titre(i.budget_id);
   if(agEstJane(i)) return "Journée d'accueil (JANE)";
   if(!agEstTB(i)) return "Hors budget";
-  const d = /(\d{1,2})\/(\d{1,2})/.exec(String(i.object||"")), e = String(i.expense_date||"");
-  return "TB du " + (d ? d[1].padStart(2,"0") + "/" + d[2].padStart(2,"0") : e.slice(8,10) + "/" + e.slice(5,7));
+  const d = /(\d{1,2})\/(\d{1,2})/.exec(String(i.object||"")) || /TB du (\d{1,2})\/(\d{1,2})/i.exec(String(i.note||"")), e = String(i.expense_date||"");
+  return (/coopt/i.test(i.object + " " + i.note) ? "TB cooptés du " : /TB crimino/i.test(String(i.object||"")) ? "TB Criminologie du " : "TB du ") + (d ? d[1].padStart(2,"0") + "/" + d[2].padStart(2,"0") : e.slice(8,10) + "/" + e.slice(5,7));
 }
 function agCommission(pos){
   const p = String(pos||"").trim(), k = p.toLowerCase();
@@ -16573,7 +16574,7 @@ function agCalc(an){
   const payes = (state.items||[]).filter(i => i.status === "Remboursée" && dansExercice(i.expense_date, an));
   const exps = (state.expenses||[]).filter(e => dansExercice(e.expense_date, an) && !estReprise(e) && !estPret(e));
   // les remboursements étudiants et les aides CES ne sont pas des frais de fonctionnement
-  const fonct = exps.filter(e => e.category !== CAT_REMB_ETU && e.category !== CAT_CES).reduce((s,e)=>s+Number(e.amount||0),0)
+  const fonct = exps.filter(e => e.category !== CAT_REMB_ETU && e.category !== CAT_CES && !agEstTB(e)).reduce((s,e)=>s+Number(e.amount||0),0)
               + payes.filter(i => ligneCompta(i) === "Fonctionnement").reduce((s,i)=>s+Number(i.amount||0),0);
   const budTitre = id => { const b = (state.budgets||[]).find(x => String(x.id) === String(id)); return b ? b.titre : "Hors budget"; };
   const com = {};
@@ -16583,6 +16584,10 @@ function agCalc(an){
     const n = agRubrique(i, payes);
     if(!n) continue;
     const c = C(n), m = Number(i.amount||0), d = agDetail(i, budTitre);
+    c.total += m; c.n++; c.det[d] = (c.det[d]||0) + m;
+  }
+  for(const e of exps.filter(agEstTB)){   // TB payés avec la carte du BE
+    const c = C("Festif"), m = Number(e.amount||0), d = agDetail(e, budTitre);
     c.total += m; c.n++; c.det[d] = (c.det[d]||0) + m;
   }
   for(const x of retours){
@@ -16687,7 +16692,7 @@ $("#c_agPptBtn").onclick = async () => {
       const det = Object.entries(c.det).sort((a,b)=>b[1]-a[1]);
       if(c.nom !== AG_SPONSO && det.length){
         s.addTable([[{ text:"Budget / événement", options:{ bold:true, color:MUET } }, { text:"Montant", options:{ bold:true, color:MUET, align:"right" } }],
-          ...det.slice(0,9).map(([k,v]) => [{ text:k, options:{ color:TXT } }, { text:eu(v), options:{ align:"right", color:TXT } }])],
+          ...(det.length > 14 ? [...det.slice(0,13), ["Autres (" + (det.length-13) + ")", det.slice(13).reduce((t,x)=>t+x[1],0)]] : det).map(([k,v]) => [{ text:k, options:{ color:TXT } }, { text:eu(v), options:{ align:"right", color:TXT } }])],
           { x:3.6, y:1.2, w:6, fontSize:det.length > 6 ? 10 : 12, color:TXT, fill:{ color:SURF }, border:{ type:"solid", color:TRAIT, pt:.5 }, autoPage:false });
         if(det.length > 1 && det.length <= 6)
           s.addChart(pptx.ChartType.pie, [{ name:"Dépenses", labels:det.map(d=>d[0]), values:det.map(d=>n2(d[1])) }],
