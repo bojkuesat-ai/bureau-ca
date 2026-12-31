@@ -16525,7 +16525,32 @@ const AG_NOMS = { "responsable syllabus":"Syllabus et code", "responsable évén
   "responsable commission entraide sociale":"CES", "responsable communication":"Communication",
   "responsable salle facultaire":"Salle fac", "représentation criminologie":"Criminologie",
   "rédacteur en chef":"Novelles", "président":"Présidence", "présidente":"Présidence" };
-const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring";
+const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring", AG_TB = "Team building";
+/* 31/12/2026 : présentation à l'AG seulement (les comptes annuels restent sans compensation).
+   - remboursements étudiants : hors commissions, une ligne dans la vue d'ensemble ;
+   - argent revenu (« Remboursement reçu » ou note de crédit) : déduit de la dépense d'origine, pas compté comme recette ;
+   - Présidence : une dépense rattachée à un budget suit la commission de ce budget, ses TB ont leur propre rubrique. */
+const agRetour = i => String(i.category||"").trim() === "Remboursement reçu" || /note de cr[ée]dit/i.test(String(i.object||""));
+const agEstTB = i => /\bTB\b|team building/i.test(String(i.object||"")) && !/avance|accueil/i.test(String(i.object||""));
+function agRubrique(i, payes){
+  if(i.kind === "direct" && ligneCompta(i) === "Codes et syllabus") return AG_SYLLA;
+  const n = agCommission(i.requester_position);
+  if(n !== "Présidence") return n;
+  if(i.budget_id){
+    const par = {};
+    payes.forEach(x => { const c = String(x.budget_id||"") === String(i.budget_id) ? agCommission(x.requester_position) : null;
+      if(c && c !== "Présidence") par[c] = (par[c]||0) + Number(x.amount||0); });
+    const m = Object.keys(par).sort((a,b) => par[b]-par[a])[0];
+    if(m) return m;
+  }
+  return agEstTB(i) ? AG_TB : n;
+}
+function agDetail(i, titre){
+  if(i.budget_id) return titre(i.budget_id);
+  if(!agEstTB(i)) return "Hors budget";
+  const d = /(\d{1,2})\/(\d{1,2})/.exec(String(i.object||"")), e = String(i.expense_date||"");
+  return "TB du " + (d ? d[1].padStart(2,"0") + "/" + d[2].padStart(2,"0") : e.slice(8,10) + "/" + e.slice(5,7));
+}
 function agCommission(pos){
   const p = String(pos||"").trim(), k = p.toLowerCase();
   if(!p || /^trésori|^vice[- ]?présid/.test(k)) return null;
@@ -16534,7 +16559,9 @@ function agCommission(pos){
 }
 function agCalc(an){
   const rd = comptaRD(an), pat = comptaPatrimoine(an);
-  const recs = (state.incomes||[]).filter(i => dansExercice(i.income_date, an) && !estOuverture(i) && !estRecNeutre(i));
+  const recsTout = (state.incomes||[]).filter(i => dansExercice(i.income_date, an) && !estOuverture(i) && !estRecNeutre(i));
+  const retours = recsTout.filter(agRetour), recs = recsTout.filter(i => !agRetour(i));
+  const totRetours = retours.reduce((s,i)=>s+Number(i.amount||0),0);
   const recCat = {};
   recs.forEach(i => { let c = String(i.category||"Autre").trim() || "Autre"; if(c === "Ventes") c = "Codes et syllabus";
     recCat[c] = (recCat[c]||0) + Number(i.amount||0); });
@@ -16547,19 +16574,29 @@ function agCalc(an){
   const com = {};
   const C = n => com[n] = com[n] || { nom:n, total:0, n:0, det:{} };
   for(const i of payes){
-    let n = agCommission(i.requester_position);
-    if(i.kind === "direct" && ligneCompta(i) === "Codes et syllabus") n = AG_SYLLA;
+    if(i.category === CAT_REMB_ETU) continue;
+    const n = agRubrique(i, payes);
     if(!n) continue;
-    const c = C(n), m = Number(i.amount||0), d = i.budget_id ? budTitre(i.budget_id) : "Hors budget";
+    const c = C(n), m = Number(i.amount||0), d = agDetail(i, budTitre);
     c.total += m; c.n++; c.det[d] = (c.det[d]||0) + m;
   }
+  for(const x of retours){
+    const ref = /DEM-\d{4}-(\d+)/.exec(String(x.note||"")), v = Number(x.amount||0);
+    const i = ref ? payes.find(p => Number(p.seq) === Number(ref[1])) : null;
+    const n = i ? agRubrique(i, payes) : estCodesSyllabus({ category:"", beneficiary:x.source, object:x.object }) ? AG_SYLLA : null;
+    if(!n || !com[n]) continue;
+    const c = com[n], d = i ? agDetail(i, budTitre) : "Hors budget";
+    c.total -= v; if(c.det[d] != null){ c.det[d] -= v; if(c.det[d] < .005) delete c.det[d]; }
+    if(i && Math.abs(Number(i.amount||0) - v) < .005) c.n--;
+  }
+  const rembEtu = [...payes, ...exps].filter(i => i.category === CAT_REMB_ETU).reduce((s,i)=>s+Number(i.amount||0),0);
   const ventes = recs.filter(i => /^(ventes|codes)/i.test(String(i.category||"").trim())).reduce((s,i)=>s+Number(i.amount||0),0);
   const sponso = recs.filter(i => /sponsor/i.test(String(i.category||""))).reduce((s,i)=>s+Number(i.amount||0),0);
   if(ventes || com[AG_SYLLA]) C(AG_SYLLA).ventes = ventes;
   if(sponso || com[AG_SPONSO]) C(AG_SPONSO).recu = sponso;
   const poids = c => c.nom === AG_SPONSO ? Math.max(c.recu||0, c.total) : c.nom === AG_SYLLA ? Math.max(c.ventes||0, c.total) : c.total;
   const liste = Object.values(com).sort((a,b) => poids(b) - poids(a));
-  return { rd, pat, recCat, fonct, liste, solde: pat.avoirs["Liquidités (banque + caisse)"] };
+  return { rd, pat, recCat, fonct, rembEtu, totRetours, totRec: rd.totRec - totRetours, totDep: rd.totDep - totRetours, liste, solde: pat.avoirs["Liquidités (banque + caisse)"] };
 }
 $("#c_agPptBtn").onclick = async () => {
   const btn = $("#c_agPptBtn"); btn.disabled = true; btn.textContent = "Préparation…";
@@ -16600,14 +16637,17 @@ $("#c_agPptBtn").onclick = async () => {
     const s2 = nouvelle("Vue d'ensemble");
     const lig = (lib, val, opt={}) => [{ text:lib, options:{ color:opt.c||TXT, bold:!!opt.b } }, { text:eu(val), options:{ align:"right", color:opt.c||TXT, bold:!!opt.b } }];
     const sub = (lib, val) => [{ text:"   " + lib, options:{ color:MUET, fontSize:10 } }, { text:eu(val), options:{ align:"right", color:MUET, fontSize:10 } }];
-    const rows = [lig("Recettes de l'exercice", g.rd.totRec, { c:VERT, b:true })];
+    const rows = [lig("Recettes de l'exercice", g.totRec, { c:VERT, b:true })];
     Object.entries(g.recCat).sort((a,b)=>b[1]-a[1]).slice(0,6).forEach(([k,v]) => rows.push(sub(k, v)));
-    rows.push(lig("Dépenses de l'exercice", g.rd.totDep, { c:ROUGE, b:true }));
+    rows.push(lig("Dépenses de l'exercice", g.totDep, { c:ROUGE, b:true }));
     rows.push(sub("dont frais de fonctionnement", g.fonct));
+    if(g.rembEtu) rows.push(sub("dont remboursements étudiants", g.rembEtu));
     rows.push(lig("Résultat (recettes − dépenses)", g.rd.resultat, { c:g.rd.resultat < 0 ? ROUGE : VERT, b:true }));
     if(g.rd.ouverture) rows.push(lig("Report de l'exercice précédent", g.rd.ouverture));
     rows.push(lig("Solde de la caisse", g.solde, { c:OR, b:true }));
     s2.addTable(rows, { x:.4, y:1.1, w:4.6, fontSize:12, color:TXT, fill:{ color:SURF }, border:{ type:"solid", color:TRAIT, pt:.5 }, autoPage:false });
+    if(g.totRetours) s2.addText("Remboursements reçus (" + eu(g.totRetours) + ") déduits des dépenses : le résultat est le même que dans les comptes annuels.",
+      { x:.4, y:5.1, w:4.6, h:.35, fontSize:8, color:MUET });
     const dep = g.liste.filter(c => c.total > 0);
     if(dep.length){
       s2.addText("Dépenses par commission", { x:5.2, y:1.0, w:4.4, h:.35, fontSize:12, bold:true, color:MUET });
