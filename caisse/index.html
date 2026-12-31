@@ -16607,6 +16607,12 @@ function agCalc(an){
     if(!(v > 0) || !n || n === AG_SYLLA) continue;
     const c = C(n); c.avenir = (c.avenir||0) + v; (c.detAvenir = c.detAvenir || []).push([String(f.objet || f.fournisseur) + (f.estimation ? " (à venir, estimation)" : " (à payer)"), v]);
   }
+  // demandes pas encore payées (à traiter ou validées) : même affichage « à payer »
+  for(const i of (state.items||[]).filter(i => ["En attente","Validée"].includes(i.status) && dansExercice(i.expense_date, an) && i.category !== CAT_REMB_ETU)){
+    const n = agRubrique(i, payes), v = Number(i.amount||0);
+    if(!n || n === AG_SYLLA) continue;
+    const c = C(n); c.avenir = (c.avenir||0) + v; (c.detAvenir = c.detAvenir || []).push([sansNoms(i.object, nomsConnus(), "Demande") + " (à payer)", v]);
+  }
   const rembEtu = [...payes, ...exps].filter(i => i.category === CAT_REMB_ETU).reduce((s,i)=>s+Number(i.amount||0),0);
   const ventes = recs.filter(i => /^(ventes|codes)/i.test(String(i.category||"").trim())).reduce((s,i)=>s+Number(i.amount||0),0);
   const sponso = recs.filter(i => /sponsor/i.test(String(i.category||""))).reduce((s,i)=>s+Number(i.amount||0),0);
