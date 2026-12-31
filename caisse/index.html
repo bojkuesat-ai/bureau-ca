@@ -16600,6 +16600,13 @@ function agCalc(an){
     c.total -= v; if(c.det[d] != null){ c.det[d] -= v; if(c.det[d] < .005) delete c.det[d]; }
     if(i && Math.abs(Number(i.amount||0) - v) < .005) c.n--;
   }
+  // factures attendues (« Estimation » dans Factures à échéance) : affichées à part, jamais dans le total payé
+  for(const f of (state.factures||[]).filter(f => f.estimation)){
+    const v = (f.echeances||[]).filter(e => !e.paid_at && dansExercice(e.date, an)).reduce((s,e)=>s+Number(e.montant||0),0);
+    const m = (state.members||[]).find(x => x.id === f.member_id), n = m ? agCommission(m.position) : null;
+    if(!(v > 0) || !n || n === AG_SYLLA) continue;
+    const c = C(n); c.avenir = (c.avenir||0) + v; (c.detAvenir = c.detAvenir || []).push([String(f.objet || f.fournisseur) + " (à venir, estimation)", v]);
+  }
   const rembEtu = [...payes, ...exps].filter(i => i.category === CAT_REMB_ETU).reduce((s,i)=>s+Number(i.amount||0),0);
   const ventes = recs.filter(i => /^(ventes|codes)/i.test(String(i.category||"").trim())).reduce((s,i)=>s+Number(i.amount||0),0);
   const sponso = recs.filter(i => /sponsor/i.test(String(i.category||""))).reduce((s,i)=>s+Number(i.amount||0),0);
@@ -16689,13 +16696,16 @@ $("#c_agPptBtn").onclick = async () => {
       }else{
         carte(s, .5, 1.2, 2.8, "Total dépensé", eu(c.total), ROUGE);
         carte(s, .5, 2.65, 2.8, "Nombre de dépenses", String(c.n), TXT);
+        if(c.avenir) s.addText("+ " + eu(c.avenir) + " à venir (estimation, pas encore payé)", { x:.5, y:4.0, w:2.8, h:.3, fontSize:10, color:OR, align:"center" });
       }
       const det = Object.entries(c.det).sort((a,b)=>b[1]-a[1]);
-      if(c.nom !== AG_SPONSO && det.length){
+      const prevu = c.detAvenir || [];
+      if(c.nom !== AG_SPONSO && (det.length || prevu.length)){
         s.addTable([[{ text:"Budget / événement", options:{ bold:true, color:MUET } }, { text:"Montant", options:{ bold:true, color:MUET, align:"right" } }],
-          ...(det.length > 14 ? [...det.slice(0,13), ["Autres (" + (det.length-13) + ")", det.slice(13).reduce((t,x)=>t+x[1],0)]] : det).map(([k,v]) => [{ text:k, options:{ color:TXT } }, { text:eu(v), options:{ align:"right", color:TXT } }])],
+          ...(det.length > 14 ? [...det.slice(0,13), ["Autres (" + (det.length-13) + ")", det.slice(13).reduce((t,x)=>t+x[1],0)]] : det).map(([k,v]) => [{ text:k, options:{ color:TXT } }, { text:eu(v), options:{ align:"right", color:TXT } }]),
+          ...prevu.map(([k,v]) => [{ text:k, options:{ color:OR, italic:true } }, { text:eu(v), options:{ align:"right", color:OR, italic:true } }])],
           { x:3.6, y:1.2, w:6, fontSize:det.length > 6 ? 10 : 12, color:TXT, fill:{ color:SURF }, border:{ type:"solid", color:TRAIT, pt:.5 }, autoPage:false });
-        if(det.length > 1 && det.length <= 6)
+        if(det.length > 1 && det.length <= 6 && !prevu.length)
           s.addChart(pptx.ChartType.pie, [{ name:"Dépenses", labels:det.map(d=>d[0]), values:det.map(d=>n2(d[1])) }],
             { x:.4, y:4.0, w:3, h:1.5, showLegend:false, showPercent:true, dataLabelColor:FOND, dataLabelFontSize:8,
               chartColors:det.map((d,n)=>TEINTES_BILAN[n%TEINTES_BILAN.length].toUpperCase()) });
