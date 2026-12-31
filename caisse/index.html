@@ -16529,13 +16529,17 @@ const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring", AG_TB = "Team bui
 /* 31/12/2026 : présentation à l'AG seulement (les comptes annuels restent sans compensation).
    - remboursements étudiants : hors commissions, une ligne dans la vue d'ensemble ;
    - argent revenu (« Remboursement reçu » ou note de crédit) : déduit de la dépense d'origine, pas compté comme recette ;
-   - Présidence : une dépense rattachée à un budget suit la commission de ce budget, ses TB ont leur propre rubrique. */
+   - Présidence : une dépense rattachée à un budget suit la commission de ce budget, ses TB ont leur propre rubrique,
+     la JANE va dans Festif et ses frais de fonctionnement (carburant…) dans « frais de fonctionnement ». */
 const agRetour = i => String(i.category||"").trim() === "Remboursement reçu" || /note de cr[ée]dit/i.test(String(i.object||""));
 const agEstTB = i => /\bTB\b|team building/i.test(String(i.object||"")) && !/avance|accueil/i.test(String(i.object||""));
+const agEstJane = i => /\bjane\b|journ[ée]e d.accueil/i.test(String(i.object||""));
 function agRubrique(i, payes){
   if(i.kind === "direct" && ligneCompta(i) === "Codes et syllabus") return AG_SYLLA;
   const n = agCommission(i.requester_position);
   if(n !== "Présidence") return n;
+  if(ligneCompta(i) === "Fonctionnement") return null;   // déjà dans « frais de fonctionnement »
+  if(agEstJane(i)) return "Festif";
   if(i.budget_id){
     const par = {};
     payes.forEach(x => { const c = String(x.budget_id||"") === String(i.budget_id) ? agCommission(x.requester_position) : null;
@@ -16547,6 +16551,7 @@ function agRubrique(i, payes){
 }
 function agDetail(i, titre){
   if(i.budget_id) return titre(i.budget_id);
+  if(agEstJane(i)) return "Journée d'accueil (JANE)";
   if(!agEstTB(i)) return "Hors budget";
   const d = /(\d{1,2})\/(\d{1,2})/.exec(String(i.object||"")), e = String(i.expense_date||"");
   return "TB du " + (d ? d[1].padStart(2,"0") + "/" + d[2].padStart(2,"0") : e.slice(8,10) + "/" + e.slice(5,7));
