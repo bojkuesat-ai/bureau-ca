@@ -2251,7 +2251,7 @@ html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff
         <button class="btn" id="exportXlsx" style="flex:1;min-width:150px">Télécharger en Excel</button>
         <button class="btn ghost" id="exportBtn" style="flex:1;min-width:150px">Télécharger en CSV</button>
       </div>
-      <p class="hint" style="margin:10px 0 0">L'exercice suivi est celui choisi dans l'Aperçu. Les numéros de compte n'y figurent qu'en partie masquée.</p>
+      <p class="hint" style="margin:10px 0 0">L'exercice suivi est celui choisi dans l'Aperçu. Aucun nom ni numéro de compte n'y figure : chaque ligne a sa référence.</p>
     </div>
   </div>
 </div>
@@ -8401,7 +8401,7 @@ function renderClosures(){
   sel.innerHTML = dispo.map(y => `<option value="${y}">Exercice ${exerciceLabel(y)}</option>`).join("") || '<option value="">Aucun exercice ouvert</option>';
   $("#closureList").innerHTML = state.closures.length
     ? state.closures.slice().sort((a,b)=>b.year-a.year).map(c => `<div class="yrow"><span class="y">${exerciceLabel(c.year)}</span>
-        <span style="color:var(--muted)">clôturé le ${fdate(String(c.closed_at).slice(0,10))} par ${esc(c.closed_by)}</span>
+        <span style="color:var(--muted)">clôturé le ${fdate(String(c.closed_at).slice(0,10))} par le trésorier</span>
         <span class="spacer"></span>
         <button class="btn ghost sm" data-reopen="${c.year}">Rouvrir</button></div>`).join("")
     : '<p class="hint" style="margin:12px 0 0">Aucun exercice clôturé.</p>';
@@ -12016,14 +12016,42 @@ function exercicesPresents(){
 function exerciceCourant(){ const e=exerciceDe(dateLocale()); return String(e); }
 
 // ---- journal chronologique : toutes les opérations de l'exercice, triées et numérotées ----
+/* 31/12/2026 : aucun nom de personne dans les rapports et la clôture (journal, détail des comptes, rapport par budget, bilan).
+   Le vérificateur retrouve chaque pièce par sa référence (DEM-… ou mouvement bancaire). Les noms restent dans
+   Dépenses, Recettes, À traiter et dans le dossier de contrôle, qui contient les pièces elles-mêmes. */
+const MOTS_PAS_NOMS = new Set(["mlle","mme","monsieur","madame","bureau","etudiant","membre","tresorier","vice","president","presidente"]);
+const motsNom = t => (slug(t).match(/[a-z]{3,}/g) || []).filter(m => !MOTS_PAS_NOMS.has(m));
+function nomsConnus(){
+  const S = new Set(), add = t => motsNom(t).forEach(m => { if(m.length >= 4) S.add(m); });
+  (state.members||[]).forEach(m => { add(m.name); add(m.first_name); add(m.last_name); });
+  (state.items||[]).forEach(i => add(i.requester_name));
+  (state.expenses||[]).forEach(e => add(e.author_name));
+  return S;
+}
+function sansNoms(txt, noms, repli){
+  let t = String(txt||"").replace(/\p{L}+/gu, m => noms.has(slug(m)) ? "\u0001" : m)
+    .replace(/\u0001(?:[\s.\/\-,&]*(?:et\s+)?\u0001)*/g, "\u0001");
+  if(t.includes("\u0001") && !/\p{L}/u.test(t.replace(/\u0001/g, ""))) return repli || "Opération";
+  return t.replace(/\bd['’]\u0001/g, "d'un membre").replace(/\u0001/g, "membre");
+}
+const refMvt = o => { const m = /mouvement (?:n° )?(\d+)/.exec(String(o.note||"")); return m ? "Mouv. " + m[1] : ""; };
+function objetRecette(i, noms){
+  const o = String(i.object||"");
+  if(/^virement de /i.test(o)) return "Virement reçu";
+  if(/^d[iî]ner de no[eë]l\s*—/i.test(o)) return "Dîner de Noël — participation";
+  const payeur = /Payé par : ([^\n]+)/.exec(String(i.note||"")), N = new Set(noms);
+  if(payeur && !/\b(limited|nv|sa|srl|bv|asbl|vzw)\b/i.test(payeur[1])) motsNom(payeur[1]).forEach(m => N.add(m));
+  return sansNoms(o.replace(/\b\d{9}\b/g, "").replace(/\((?:\p{Lu}[\p{L}'’\-]+\s+)+\p{Lu}[\p{L}'’\-]+\)/gu, "").replace(/\s{2,}/g, " ").replace(/\s*\([^)]*\)\s*$/, x => sansNoms(x, N) === x ? x : "").trim(), N, i.category).replace(/^membre\s+|\s+—\s+membre\b/g, "");
+}
 function journalEcritures(ex){
+  const noms = nomsConnus();
   const arr = [];
   (state.incomes||[]).filter(i => dansExercice(i.income_date, ex)).forEach(i => arr.push({
-    date:i.income_date, objet:i.object, tiers:i.source, cat:i.category, rec:Number(i.amount||0), dep:0 }));
+    date:i.income_date, objet:objetRecette(i, noms), ref:refMvt(i), cat:i.category, rec:Number(i.amount||0), dep:0 }));
   (state.expenses||[]).filter(e => dansExercice(e.expense_date, ex)).forEach(e => arr.push({
-    date:e.expense_date, objet:e.object, tiers:e.payee, cat:e.category, rec:0, dep:Number(e.amount||0) }));
+    date:e.expense_date, objet:sansNoms(e.object, noms, e.category), ref:refMvt(e), cat:e.category, rec:0, dep:Number(e.amount||0) }));
   (state.items||[]).filter(i => i.status==="Remboursée" && dansExercice(i.expense_date, ex)).forEach(i => arr.push({
-    date:i.expense_date, objet:i.object, tiers:i.beneficiary||i.requester_name||"", cat:i.category||"Remboursement", rec:0, dep:Number(i.amount||0) }));
+    date:i.expense_date, objet:sansNoms(i.object, noms, i.category), ref:[refOf(i), agCommission(i.requester_position)].filter(Boolean).join(" · "), cat:i.category||"Remboursement", rec:0, dep:Number(i.amount||0) }));
   arr.sort((a,b) => String(a.date||"").localeCompare(String(b.date||"")));
   arr.forEach((e,idx) => e.no = idx+1); // numérotation continue, par exercice
   return arr;
@@ -12034,9 +12062,9 @@ function renderJournal(ex){
   state._journal = ecr; state._journalEx = ex;
   if(!ecr.length){ box.innerHTML = `<div class="cpt-note">Aucune opération sur cet exercice.</div>`; return; }
   let totR=0, totD=0;
-  let h = `<table class="jrn"><thead><tr><th>N°</th><th>Date</th><th class="obj">Objet</th><th>Tiers</th><th>Catégorie</th><th class="num">Recette</th><th class="num">Dépense</th></tr></thead><tbody>`;
+  let h = `<table class="jrn"><thead><tr><th>N°</th><th>Date</th><th class="obj">Objet</th><th>Référence</th><th>Catégorie</th><th class="num">Recette</th><th class="num">Dépense</th></tr></thead><tbody>`;
   ecr.forEach(e => { totR+=e.rec; totD+=e.dep;
-    h += `<tr><td>${e.no}</td><td>${esc(fdate(e.date))}</td><td class="obj">${esc(e.objet||"")}</td><td>${esc(e.tiers||"")}</td><td>${esc(e.cat||"")}</td>`
+    h += `<tr><td>${e.no}</td><td>${esc(fdate(e.date))}</td><td class="obj">${esc(e.objet||"")}</td><td>${esc(e.ref||"")}</td><td>${esc(e.cat||"")}</td>`
       + `<td class="num">${e.rec?esc(euro(e.rec)):""}</td><td class="num">${e.dep?esc(euro(e.dep)):""}</td></tr>`;
   });
   h += `<tr class="tot"><td colspan="5">Totaux (${ecr.length} opération${ecr.length>1?"s":""})</td><td class="num">${esc(euro(totR))}</td><td class="num">${esc(euro(totD))}</td></tr>`;
@@ -12309,8 +12337,8 @@ if($("#c_annee")) $("#c_annee").onchange = renderCompta;
 if($("#c_journalCsv")) $("#c_journalCsv").onclick = () => {
   const ecr = state._journal || [];
   if(!ecr.length){ toast("Aucune opération à exporter."); return; }
-  const rows = [["No","Date","Objet","Tiers","Categorie","Recette","Depense"]];
-  ecr.forEach(e => rows.push([e.no, fdate(e.date), e.objet||"", e.tiers||"", e.cat||"", e.rec?e.rec.toFixed(2):"", e.dep?e.dep.toFixed(2):""]));
+  const rows = [["No","Date","Objet","Reference","Categorie","Recette","Depense"]];
+  ecr.forEach(e => rows.push([e.no, fdate(e.date), e.objet||"", e.ref||"", e.cat||"", e.rec?e.rec.toFixed(2):"", e.dep?e.dep.toFixed(2):""]));
   const csv = rows.map(r => r.map(x => `"${String(x).replace(/"/g,'""')}"`).join(";")).join("\r\n");
   const blob = new Blob(["\ufeff"+csv], { type:"text/csv;charset=utf-8" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -12322,7 +12350,7 @@ if($("#c_journalPrint")) $("#c_journalPrint").onclick = () => {
   const per = ex==="all" ? "Tout l'historique" : ("Exercice " + exerciceLabel(ex));
   let totR=0, totD=0;
   const rows = ecr.map(e => { totR+=e.rec; totD+=e.dep;
-    return `<tr><td>${e.no}</td><td>${esc(fdate(e.date))}</td><td>${esc(e.objet||"")}</td><td>${esc(e.tiers||"")}</td><td>${esc(e.cat||"")}</td><td class="num">${e.rec?esc(euro(e.rec)):""}</td><td class="num">${e.dep?esc(euro(e.dep)):""}</td></tr>`;
+    return `<tr><td>${e.no}</td><td>${esc(fdate(e.date))}</td><td>${esc(e.objet||"")}</td><td>${esc(e.ref||"")}</td><td>${esc(e.cat||"")}</td><td class="num">${e.rec?esc(euro(e.rec)):""}</td><td class="num">${e.dep?esc(euro(e.dep)):""}</td></tr>`;
   }).join("") || `<tr><td colspan="7">Aucune opération.</td></tr>`;
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Journal — ${esc(nom)} — ${esc(per)}</title>
 <style>body{font-family:Arial,Helvetica,sans-serif;color:#111;max-width:900px;margin:28px auto;padding:0 18px;font-size:12px}
@@ -12332,7 +12360,7 @@ td.num,th.num{text-align:right;white-space:nowrap}tr.tot td{font-weight:bold;bor
 .noprint{margin:14px 0}@media print{.noprint{display:none}body{margin:0}}</style></head><body>
 <div class="noprint"><button onclick="window.print()">Imprimer / enregistrer en PDF</button></div>
 <h1>${esc(nom)}</h1><div class="meta">${bce?("N° d'entreprise : "+esc(bce)+" · "):""}Journal chronologique — ${esc(per)}</div>
-<table><thead><tr><th>N°</th><th>Date</th><th>Objet</th><th>Tiers</th><th>Catégorie</th><th class="num">Recette</th><th class="num">Dépense</th></tr></thead>
+<table><thead><tr><th>N°</th><th>Date</th><th>Objet</th><th>Référence</th><th>Catégorie</th><th class="num">Recette</th><th class="num">Dépense</th></tr></thead>
 <tbody>${rows}<tr class="tot"><td colspan="5">Totaux (${ecr.length})</td><td class="num">${esc(euro(totR))}</td><td class="num">${esc(euro(totD))}</td></tr></tbody></table>
 <div class="meta" style="margin-top:14px">Livre tenu sans compensation entre recettes et dépenses. Généré le ${esc(new Date().toLocaleDateString("fr-BE"))}.</div></body></html>`;
   const w = window.open("", "_blank"); if(!w){ toast("Autorise les fenêtres pop-up."); return; }
@@ -13928,18 +13956,18 @@ const resTexte = r => (r.niveau === "decision_ca" ? "Budget bloqué — décisio
   + (r.suspensive && r.condition ? " (condition : " + r.condition + ")" : ""))
   + (r.levee_at ? " — levée le " + fdate(String(r.levee_at).slice(0,10)) + (r.levee_note ? " (" + r.levee_note + ")" : "") : " — active");
 if($("#budRapportCsv")) $("#budRapportCsv").onclick = () => {
-  const L = lignesRapportBudget().filter(x => !x.b.parent);
+  const L = lignesRapportBudget().filter(x => !x.b.parent), noms = nomsConnus();
   if(!L.length) return toast("Aucun budget à exporter.");
   const n = v => Number(v||0).toFixed(2).replace(".", ",");
-  const rows = [["Budget","Statut","Titulaires","Approuve (complements inclus)","dont complement","Paye","Valide","En attente","Reserve","Engage","Reste","%","Economie a la cloture","Recettes rattachees","Retour promis","Retour %","Echeance retour","Demandes","Urgences","Utilisable jusqu'au","Reserves du tresorier","Historique"]];
-  L.forEach(x => rows.push([x.titre, x.statut, x.titulaires, n(x.cout), n(x.complement), n(x.paye), n(x.valide), n(x.attente), n(x.reserve), n(x.engage), n(x.reste), x.pct,
+  const rows = [["Budget","Statut","Approuve (complements inclus)","dont complement","Paye","Valide","En attente","Reserve","Engage","Reste","%","Economie a la cloture","Recettes rattachees","Retour promis","Retour %","Echeance retour","Demandes","Urgences","Utilisable jusqu'au","Reserves du tresorier","Historique"]];
+  L.forEach(x => rows.push([x.titre, x.statut, n(x.cout), n(x.complement), n(x.paye), n(x.valide), n(x.attente), n(x.reserve), n(x.engage), n(x.reste), x.pct,
     x.cloture ? n(x.economie) : "", n(x.recettes), x.retour ? n(x.retour.promis) : "", x.retour ? x.retour.pct : "", x.retour && x.retour.date ? fdate(x.retour.date) : "",
-    x.nbDem, x.urg, x.fin ? fdate(x.fin) : "", x.reserves.map(resTexte).join(" | "),
-    x.histo.slice(0,20).map(h => fdate(String(h.quand).slice(0,10)) + " " + (h.qui||"") + " : " + h.quoi).join(" | ")]));
+    x.nbDem, x.urg, x.fin ? fdate(x.fin) : "", x.reserves.map(r => sansNoms(resTexte(r), noms)).join(" | "),
+    x.histo.slice(0,20).map(h => fdate(String(h.quand).slice(0,10)) + " : " + sansNoms(h.quoi, noms)).join(" | ")]));
   const ua = urgencesAssumees();
   if(ua.length){
-    rows.push([], ["Urgences hors budget (non imputées)","Statut","Demandeur","Montant","Classement","","","","","","","","","Motif"]);
-    ua.forEach(i => rows.push([refOf(i) + " " + (i.object||""), i.status, i.requester_name||"", n(i.amount), i.hors_budget_assume ? "Hors budget assumé" : "À imputer", "","","","","","","","", i.urgence_motif||""]));
+    rows.push([], ["Urgences hors budget (non imputées)","Statut","Montant","Classement","","","","","","","","","Motif"]);
+    ua.forEach(i => rows.push([refOf(i) + " " + sansNoms(i.object, noms), i.status, n(i.amount), i.hors_budget_assume ? "Hors budget assumé" : "À imputer", "","","","","","","","", sansNoms(i.urgence_motif, noms)]));
   }
   telechargerFichier("rapport-budgets-" + dateLocale() + ".csv",
     "\uFEFF" + rows.map(r => r.map(v => `"${String(v==null?"":v).replace(/"/g,'""')}"`).join(";")).join("\n"), "text/csv;charset=utf-8");
@@ -13947,14 +13975,14 @@ if($("#budRapportCsv")) $("#budRapportCsv").onclick = () => {
 function ouvrirRapportBudget(seulId){
   const L = lignesRapportBudget().filter(x => !x.b.parent && (!seulId || String(x.b.id) === seulId));
   if(!L.length) return toast("Aucun budget à afficher.");
-  const nomA = comptaCfg().nomAsbl || "Le bureau étudiant";
+  const nomA = comptaCfg().nomAsbl || "Le bureau étudiant", noms = nomsConnus();   // aucun nom de personne dans ce rapport
   const tot = k => L.filter(x => x.b.statut === "approuve").reduce((t,x) => t + x[k], 0);
-  const ligne = x => `<tr><td><b>${esc(x.titre)}</b><div class="s">${esc(x.statut)}${x.titulaires ? " · " + esc(x.titulaires) : ""}${x.fin ? " · jusqu'au " + esc(fdate(x.fin)) : ""}${
+  const ligne = x => `<tr><td><b>${esc(x.titre)}</b><div class="s">${esc(x.statut)}${x.fin ? " · jusqu'au " + esc(fdate(x.fin)) : ""}${
       x.complement ? " · dont complément " + esc(euro(x.complement)) : ""}${x.reserve ? " · réservé " + esc(euro(x.reserve)) : ""}${x.cloture ? " · économie " + esc(euro(x.economie)) : ""}${
       x.retour ? " · retour " + esc(euro(x.retour.recu)) + " / " + esc(euro(x.retour.promis)) + " (" + x.retour.pct + " %" + (x.retour.etat === "tenu" ? ", tenu" : x.retour.etat === "attente" ? ", échéance " + esc(fdate(x.retour.date)) : ", non tenu") + ")" : ""}</div></td>
     <td class="n">${esc(euro(x.cout))}</td><td class="n">${esc(euro(x.paye))}</td><td class="n">${esc(euro(x.valide + x.attente))}</td>
     <td class="n${x.reste < -0.005 ? " ko" : ""}">${esc(euro(x.reste))}</td><td class="n${x.pct > 100 ? " ko" : ""}">${x.pct} %</td><td class="n">${x.urg || ""}</td></tr>
-    ${x.reserves.length ? `<tr><td colspan="7" class="res">${x.reserves.map(r => `<div${r.levee_at ? ' class="lev"' : ""}>${esc(resTexte(r))} — ${esc(r.auteur||"")}, ${esc(fdate(String(r.created_at).slice(0,10)))}</div>`).join("")}</td></tr>` : ""}`;
+    ${x.reserves.length ? `<tr><td colspan="7" class="res">${x.reserves.map(r => `<div${r.levee_at ? ' class="lev"' : ""}>${esc(sansNoms(resTexte(r), noms))} — ${esc(fdate(String(r.created_at).slice(0,10)))}</div>`).join("")}</td></tr>` : ""}`;
   const ua = seulId ? [] : urgencesAssumees();
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Rapport par budget — ${esc(nomA)}</title>
 <style>body{font-family:Arial,Helvetica,sans-serif;color:#111;max-width:960px;margin:28px auto;padding:0 18px;font-size:12.5px}
@@ -13974,15 +14002,15 @@ ${L.map(x => { const D = demandesDuBudget(x.b.id); if(!D.length) return seulId ?
   const res = resumeDemandes(D);
   return `${seulId ? "" : `<p style="margin:12px 0 2px"><b>${esc(x.titre)}</b></p>`}
 <div class="s" style="margin:2px 0 4px">${res.map(r => `<b style="color:${r.coul}">${esc(r.lib)}</b> : ${r.n} (${esc(euro(r.v))})`).join(" · ")}</div>
-<table><thead><tr><th>Réf.</th><th>Date</th><th>Demandeur</th><th>Objet</th><th class="n">Montant</th><th>Statut</th></tr></thead><tbody>
-${D.map(i => `<tr><td style="white-space:nowrap">${esc(refOf(i))}</td><td style="white-space:nowrap">${esc(i.expense_date ? fdate(String(i.expense_date).slice(0,10)) : "")}</td><td>${esc(i.requester_name||"")}</td><td>${esc(i.object||"")}${i.hors_budget ? " <b class='ko'>(urgente)</b>" : ""}</td><td class="n"${i.status === "Refusée" ? ' style="text-decoration:line-through;color:#888"' : ""}>${esc(euro(i.amount))}</td><td style="white-space:nowrap;font-weight:bold;color:${stDem(i.status).coul}">${esc(stDem(i.status).lib)}</td></tr>`).join("")}
+<table><thead><tr><th>Réf.</th><th>Date</th><th>Commission</th><th>Objet</th><th class="n">Montant</th><th>Statut</th></tr></thead><tbody>
+${D.map(i => `<tr><td style="white-space:nowrap">${esc(refOf(i))}</td><td style="white-space:nowrap">${esc(i.expense_date ? fdate(String(i.expense_date).slice(0,10)) : "")}</td><td>${esc(agCommission(i.requester_position)||"—")}</td><td>${esc(sansNoms(i.object, noms))}${i.hors_budget ? " <b class='ko'>(urgente)</b>" : ""}</td><td class="n"${i.status === "Refusée" ? ' style="text-decoration:line-through;color:#888"' : ""}>${esc(euro(i.amount))}</td><td style="white-space:nowrap;font-weight:bold;color:${stDem(i.status).coul}">${esc(stDem(i.status).lib)}</td></tr>`).join("")}
 </tbody></table>`; }).join("")}
 <h2>Historique des changements</h2>
-${L.some(x => x.histo.length) ? L.filter(x => x.histo.length).map(x => `<p style="margin:10px 0 2px"><b>${esc(x.titre)}</b></p>${x.histo.slice(0,30).map(h => `<div class="s">${esc(fstamp(h.quand))} — ${esc(h.qui||"")} : ${esc(h.quoi)}</div>`).join("")}`).join("") : `<p class="meta">Aucun changement enregistré.</p>`}
+${L.some(x => x.histo.length) ? L.filter(x => x.histo.length).map(x => `<p style="margin:10px 0 2px"><b>${esc(x.titre)}</b></p>${x.histo.slice(0,30).map(h => `<div class="s">${esc(fstamp(h.quand))} : ${esc(sansNoms(h.quoi, noms))}</div>`).join("")}`).join("") : `<p class="meta">Aucun changement enregistré.</p>`}
 ${seulId ? "" : "<h2>Urgences hors budget non imputées</h2>"}
-${seulId ? "" : ua.length ? `<table><thead><tr><th>Demande</th><th>Demandeur</th><th>Statut</th><th>Classement</th><th class="n">Montant</th></tr></thead><tbody>
-${ua.map(i => `<tr><td>${esc(refOf(i))} — ${esc(i.object||"")}<div class="s">${esc(i.urgence_motif||"")}</div></td><td>${esc(i.requester_name||"")}</td><td>${esc(i.status)}</td><td>${i.hors_budget_assume ? "Hors budget assumé" : "<span class='ko'>À imputer</span>"}</td><td class="n">${esc(euro(i.amount))}</td></tr>`).join("")}
-<tr class="tot"><td colspan="4">Total</td><td class="n">${esc(euro(ua.reduce((t,i)=>t+Number(i.amount||0),0)))}</td></tr></tbody></table>` : `<p class="meta">Aucune.</p>`}
+${seulId ? "" : ua.length ? `<table><thead><tr><th>Demande</th><th>Statut</th><th>Classement</th><th class="n">Montant</th></tr></thead><tbody>
+${ua.map(i => `<tr><td>${esc(refOf(i))} — ${esc(sansNoms(i.object, noms))}<div class="s">${esc(sansNoms(i.urgence_motif, noms))}</div></td><td>${esc(i.status)}</td><td>${i.hors_budget_assume ? "Hors budget assumé" : "<span class='ko'>À imputer</span>"}</td><td class="n">${esc(euro(i.amount))}</td></tr>`).join("")}
+<tr class="tot"><td colspan="3">Total</td><td class="n">${esc(euro(ua.reduce((t,i)=>t+Number(i.amount||0),0)))}</td></tr></tbody></table>` : `<p class="meta">Aucune.</p>`}
 </body></html>`;
   const w = window.open("", "_blank"); if(!w) return toast("Autorise les fenêtres pop-up.");
   w.document.open(); w.document.write(html); w.document.close();
@@ -15374,24 +15402,19 @@ $("#exportBtn").onclick = () => {
   if(!state.items.length && !state.expenses.length && !state.incomes.length) return toast("Rien à exporter.");
   // l'export suivait toujours toutes les années et sortait les IBAN en clair
   const an = ($("#o_annee") && $("#o_annee").value) || "all";
-  const cols = ["Nature","Référence","Date","Tiers","Poste","Objet","Catégorie","Recette","Dépense",
-                "Mode / compte","Statut","Décidé le","Payé le","Commentaire"];
+  const cols = ["Nature","Référence","Date","Commission","Objet","Catégorie","Recette","Dépense",
+                "Mode","Statut","Décidé le","Payé le"], noms = nomsConnus();   // aucun nom de personne
   const jour = t => t ? new Date(t).toISOString().slice(0,10) : "";
   const nb = v => String(v).replace(".",",");
-  // un fichier destiné à circuler ne doit pas contenir les numéros de compte complets
-  const ibanMasque = v => {
-    const x = String(v||"").replace(/\s+/g,"");
-    return x.length < 8 ? "" : x.slice(0,4) + "…" + x.slice(-4);
-  };
   const lignes = [
-    ...state.incomes.filter(r => dansAnnee(r.income_date, an)).map(r => ["Recette","", r.income_date, r.source, "", r.object, r.category,
-      nb(r.amount), "", r.method, "Encaissée", "", r.income_date, r.note||""]),
-    ...state.expenses.filter(e => dansAnnee(e.expense_date, an)).map(e => ["Dépense directe","", e.expense_date, e.payee, "", e.object, e.category,
-      "", nb(e.amount), e.method, "Payée", "", e.expense_date, e.note||""]),
-    ...state.items.filter(i => dansAnnee(i.expense_date, an)).map(i => [i.kind === "direct" ? "Paiement direct" : "Remboursement", refOf(i), i.expense_date, i.kind === "direct" ? (i.beneficiary || i.requester_name) : i.requester_name, i.requester_position||"",
-      i.object, i.category, "", nb(i.amount),
-      ibanMasque(i.iban), i.status,
-      jour(i.decided_at), jour(i.paid_at), i.decision_note||""])
+    ...state.incomes.filter(r => dansAnnee(r.income_date, an)).map(r => ["Recette", refMvt(r), r.income_date, "", objetRecette(r, noms), r.category,
+      nb(r.amount), "", r.method, "Encaissée", "", r.income_date]),
+    ...state.expenses.filter(e => dansAnnee(e.expense_date, an)).map(e => ["Dépense directe", refMvt(e), e.expense_date, "", sansNoms(e.object, noms, e.category), e.category,
+      "", nb(e.amount), e.method, "Payée", "", e.expense_date]),
+    ...state.items.filter(i => dansAnnee(i.expense_date, an)).map(i => [i.kind === "direct" ? "Paiement direct" : "Remboursement", refOf(i), i.expense_date, agCommission(i.requester_position)||"",
+      sansNoms(i.object, noms, i.category), i.category, "", nb(i.amount),
+      "Virement", i.status,
+      jour(i.decided_at), jour(i.paid_at)])
   ].sort((a,b) => String(a[2]).localeCompare(String(b[2])));
   if(!lignes.length) return toast("Aucune écriture pour l'exercice " + an + ".");
   const rows = lignes.map(l => l.map(v => `"${String(v).replace(/"/g,'""')}"`).join(";"));
@@ -15400,9 +15423,9 @@ $("#exportBtn").onclick = () => {
   const mnt = v => String(Number(v||0).toFixed(2)).replace(".",",");
   const bloc = [];
   if(d.list.length){
-    bloc.push("", "REMBOURSEMENTS PAR PERSONNE",
-      ["Nom","Poste","Demandes","Remboursé","Restant dû","Refusé","Total retenu"].join(";"));
-    d.personnes.forEach(p => bloc.push([p.nom, p.poste||"", p.n, mnt(p.paye),
+    bloc.push("", "REMBOURSEMENTS PAR COMMISSION",
+      ["Commission","Demandes","Remboursé","Restant dû","Refusé","Total retenu"].join(";"));
+    d.personnes.forEach(p => bloc.push([p.nom, p.n, mnt(p.paye),
       mnt(p.valide+p.attente), mnt(p.refuse), mnt(p.paye+p.valide+p.attente)]
       .map(v => `"${String(v).replace(/"/g,'""')}"`).join(";")));
     bloc.push("", "REMBOURSEMENTS PAR STATUT", "Statut;Montant",
@@ -15427,24 +15450,23 @@ $("#exportXlsx").onclick = async () => {
   const jour = t => t ? new Date(t).toISOString().slice(0,10) : "";
   const num = v => (v===""||v==null) ? "" : Number(v);
   const an = ($("#o_annee") && $("#o_annee").value) || "all";
-  const ibanMasque = v => { const x = String(v||"").replace(/\s+/g,""); return x.length < 8 ? "" : x.slice(0,4)+"…"+x.slice(-4); };
   const recsX = state.incomes.filter(r => dansAnnee(r.income_date, an));
   const depsX = state.expenses.filter(e => dansAnnee(e.expense_date, an));
   const itemsX = state.items.filter(i => dansAnnee(i.expense_date, an));
-  const cols = ["Nature","Référence","Date","Tiers","Poste","Objet","Catégorie","Recette (€)","Dépense (€)","Mode / compte","Statut","Décidé le","Payé le","Commentaire"];
+  const cols = ["Nature","Référence","Date","Commission","Objet","Catégorie","Recette (€)","Dépense (€)","Mode","Statut","Décidé le","Payé le"], noms = nomsConnus();
   const lignes = [
-    ...recsX.map(r => ["Recette","", r.income_date, r.source, "", r.object, r.category, num(r.amount), "", r.method, "Encaissée", "", r.income_date, r.note||""]),
-    ...depsX.map(e => ["Dépense directe","", e.expense_date, e.payee, "", e.object, e.category, "", num(e.amount), e.method, "Payée", "", e.expense_date, e.note||""]),
-    ...itemsX.map(i => [i.kind === "direct" ? "Paiement direct" : "Remboursement", refOf(i), i.expense_date, i.kind === "direct" ? (i.beneficiary || i.requester_name) : i.requester_name, i.requester_position||"", i.object, i.category, "", num(i.amount), ibanMasque(i.iban), i.status, jour(i.decided_at), jour(i.paid_at), i.decision_note||""])
+    ...recsX.map(r => ["Recette", refMvt(r), r.income_date, "", objetRecette(r, noms), r.category, num(r.amount), "", r.method, "Encaissée", "", r.income_date]),
+    ...depsX.map(e => ["Dépense directe", refMvt(e), e.expense_date, "", sansNoms(e.object, noms, e.category), e.category, "", num(e.amount), e.method, "Payée", "", e.expense_date]),
+    ...itemsX.map(i => [i.kind === "direct" ? "Paiement direct" : "Remboursement", refOf(i), i.expense_date, agCommission(i.requester_position)||"", sansNoms(i.object, noms, i.category), i.category, "", num(i.amount), "Virement", i.status, jour(i.decided_at), jour(i.paid_at)])
   ].sort((a,b) => String(a[2]).localeCompare(String(b[2])));
   if(!lignes.length){ btn.disabled=false; btn.textContent="Télécharger en Excel"; return toast("Aucune écriture pour l'exercice "+an+"."); }
   const totRec = recsX.reduce((s,r)=>s+Number(r.amount||0),0);
   const totDep = depsX.reduce((s,e)=>s+Number(e.amount||0),0)
     + itemsX.filter(i=>i.status==="Remboursée").reduce((s,i)=>s+Number(i.amount||0),0);
   const aoa = [cols, ...lignes, [],
-    ["TOTAUX","","","","","","", Number(totRec.toFixed(2)), Number(totDep.toFixed(2)), "","","","", "Solde : "+(totRec-totDep).toFixed(2)+" €"]];
+    ["TOTAUX","","","","","", Number(totRec.toFixed(2)), Number(totDep.toFixed(2)), "Solde : "+(totRec-totDep).toFixed(2)+" €"]];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = cols.map((c,idx) => ({ wch: idx===5?34 : idx===13?26 : idx===9?24 : 13 }));
+  ws["!cols"] = cols.map((c,idx) => ({ wch: idx===4?34 : idx===3?26 : idx===8?24 : 13 }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Grand livre");
 
@@ -15453,10 +15475,10 @@ $("#exportXlsx").onclick = async () => {
   if(d.list.length){
     const r2 = v => Number(Number(v||0).toFixed(2));
     const aoaR = [["Suivi des remboursements", an === "all" ? "Tous exercices" : "Exercice " + an], [],
-      ["PAR PERSONNE","Poste","Demandes","Remboursé (€)","Restant dû (€)","Refusé (€)","Total retenu (€)"]];
-    d.personnes.forEach(p => aoaR.push([p.nom, p.poste||"", p.n, r2(p.paye),
+      ["PAR COMMISSION","Demandes","Remboursé (€)","Restant dû (€)","Refusé (€)","Total retenu (€)"]];
+    d.personnes.forEach(p => aoaR.push([p.nom, p.n, r2(p.paye),
       r2(p.valide+p.attente), r2(p.refuse), r2(p.paye+p.valide+p.attente)]));
-    aoaR.push(["Total","", d.list.length, r2(d.paye), r2(d.du), r2(d.refuse), r2(d.paye+d.du)], [],
+    aoaR.push(["Total", d.list.length, r2(d.paye), r2(d.du), r2(d.refuse), r2(d.paye+d.du)], [],
       ["PAR STATUT","Montant (€)"],
       ["Remboursés", r2(d.paye)],
       ["Validés, virement à effectuer", r2(d.valide)],
@@ -15464,7 +15486,7 @@ $("#exportXlsx").onclick = async () => {
       ["Refusés", r2(d.refuse)],
       ["Sommes encore dues aux membres", r2(d.du)]);
     const wsR = XLSX.utils.aoa_to_sheet(aoaR);
-    wsR["!cols"] = [{wch:30},{wch:22},{wch:12},{wch:16},{wch:16},{wch:14},{wch:17}];
+    wsR["!cols"] = [{wch:38},{wch:12},{wch:16},{wch:16},{wch:14},{wch:17}];
     XLSX.utils.book_append_sheet(wb, wsR, "Remboursements");
   }
   XLSX.writeFile(wb, "caisse-" + (an === "all" ? "tous-exercices" : an) + "-" + dateLocale() + ".xlsx");
@@ -16248,7 +16270,7 @@ $("#bilanPdfBtn").onclick = async () => {
     doc.text("Bilan de la caisse", L, y); y += 7;
     doc.setFont("helvetica","normal"); doc.setFontSize(9.5); doc.setTextColor(100);
     doc.text(b.periode, L, y); y += 5;
-    doc.text("Édité le " + fdate(dateLocale()) + " par " + (state.profile.name||""), L, y);
+    doc.text("Édité le " + fdate(dateLocale()) + " par le trésorier", L, y);
     y += 4;
 
     /* résultat */
@@ -16339,7 +16361,7 @@ $("#bilanPdfBtn").onclick = async () => {
     doc.setDrawColor(120); doc.setLineWidth(.3);
     doc.line(L, y, L+62, y); doc.line(112, y, 174, y);
     doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(0);
-    doc.text("Le trésorier — " + (state.profile.name||""), L, y+5);
+    doc.text("Le trésorier", L, y+5);
     doc.text("Vérificateur aux comptes", 112, y+5);
 
     const pages = doc.internal.getNumberOfPages();
@@ -16369,7 +16391,7 @@ $("#bilanXlsBtn").onclick = async () => {
     const aoa = [
       ["Bilan de la caisse — le bureau étudiant"],
       [b.periode],
-      ["Édité le " + fdate(dateLocale()) + " par " + (state.profile.name||"")],
+      ["Édité le " + fdate(dateLocale()) + " par le trésorier"],
       [],
       ["RÉSULTAT DE LA PÉRIODE","Écritures","Montant (€)"]
     ];
@@ -16423,7 +16445,7 @@ $("#bilanPptBtn").onclick = async () => {
     const s1 = pptx.addSlide({ masterName:"BILAN" });
     s1.addText("Bilan de la caisse", { x:.7, y:1.7, w:8.6, h:.9, fontSize:44, bold:true, color:TXT });
     s1.addText(b.periode, { x:.7, y:2.6, w:8.6, h:.5, fontSize:18, color:OR });
-    s1.addText("Le bureau étudiant — Trésorerie · " + (state.profile.name||""),
+    s1.addText("Le bureau étudiant — Trésorerie",
       { x:.7, y:4.5, w:8.6, h:.4, fontSize:12, color:MUET });
 
     const s2 = nouvelle("Résultat de la période");
@@ -16640,8 +16662,8 @@ $("#c_agPptBtn").onclick = async () => {
 $("#detailBtn").onclick = () => {
   const an = ($("#o_annee") && $("#o_annee").value) || "all";
   $("#detailQuoi").textContent = an === "all"
-    ? "Toutes les écritures, tous exercices confondus, avec le suivi des remboursements par personne et par statut."
-    : "Toutes les écritures de l'exercice " + an + ", avec le suivi des remboursements par personne et par statut.";
+    ? "Toutes les écritures, tous exercices confondus, avec le suivi des remboursements par commission et par statut."
+    : "Toutes les écritures de l'exercice " + an + ", avec le suivi des remboursements par commission et par statut.";
   $("#detailBox").classList.add("open");
 };
 $("#closeDetail").onclick = () => $("#detailBox").classList.remove("open");
@@ -16654,9 +16676,8 @@ function detailRemboursements(an){
   const som = st => list.filter(i => i.status === st).reduce((s,i)=>s+Number(i.amount||0),0);
   const par = {};
   for(const i of list){
-    const k = i.requester_name || "(sans nom)";
-    par[k] = par[k] || { nom:k, poste:"", n:0, paye:0, valide:0, attente:0, refuse:0 };
-    if(i.requester_position) par[k].poste = i.requester_position;
+    const k = agCommission(i.requester_position) || "Hors commission";
+    par[k] = par[k] || { nom:k, n:0, paye:0, valide:0, attente:0, refuse:0 };
     par[k].n++;
     const m = Number(i.amount||0);
     if(i.status==="Remboursée") par[k].paye    += m;
