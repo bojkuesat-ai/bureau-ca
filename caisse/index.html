@@ -16525,12 +16525,12 @@ const AG_NOMS = { "responsable syllabus":"Syllabus et code", "responsable évén
   "responsable commission entraide sociale":"CES", "responsable communication":"Communication",
   "responsable salle facultaire":"Salle fac", "représentation criminologie":"Criminologie",
   "rédacteur en chef":"Novelles", "président":"Présidence", "présidente":"Présidence" };
-const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring", AG_TB = "Team building";
+const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring";
 /* 31/12/2026 : présentation à l'AG seulement (les comptes annuels restent sans compensation).
    - remboursements étudiants : hors commissions, une ligne dans la vue d'ensemble ;
    - argent revenu (« Remboursement reçu » ou note de crédit) : déduit de la dépense d'origine, pas compté comme recette ;
-   - Présidence : une dépense rattachée à un budget suit la commission de ce budget, ses TB ont leur propre rubrique,
-     la JANE va dans Festif et ses frais de fonctionnement (carburant…) dans « frais de fonctionnement ». */
+   - Présidence : une dépense rattachée à un budget suit la commission de ce budget, ses TB (hors cooptés)
+     et la JANE vont dans Festif et ses frais de fonctionnement (carburant…) dans « frais de fonctionnement ». */
 const agRetour = i => String(i.category||"").trim() === "Remboursement reçu" || /note de cr[ée]dit/i.test(String(i.object||""));
 const agEstTB = i => /\bTB\b|team building/i.test(String(i.object||"")) && !/avance|accueil/i.test(String(i.object||""));
 const agEstJane = i => /\bjane\b|journ[ée]e d.accueil/i.test(String(i.object||""));
@@ -16547,7 +16547,7 @@ function agRubrique(i, payes){
     const m = Object.keys(par).sort((a,b) => par[b]-par[a])[0];
     if(m) return m;
   }
-  return agEstTB(i) ? AG_TB : n;
+  return agEstTB(i) && !/coopt/i.test(String(i.object||"")) ? "Festif" : n;   // TB hors cooptés = Festif
 }
 function agDetail(i, titre){
   if(i.budget_id) return titre(i.budget_id);
