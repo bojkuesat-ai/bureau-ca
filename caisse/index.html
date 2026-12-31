@@ -16529,14 +16529,14 @@ const AG_SYLLA = "Syllabus et code", AG_SPONSO = "Sponsoring";
 /* 31/12/2026 : présentation à l'AG seulement (les comptes annuels restent sans compensation).
    - remboursements étudiants : hors commissions, une ligne dans la vue d'ensemble ;
    - argent revenu (« Remboursement reçu » ou note de crédit) : déduit de la dépense d'origine, pas compté comme recette ;
-   - tous les TB (demandes et paiements par carte) : Festif ;
+   - tous les TB (demandes et paiements par carte) : Festif, sauf TB Criminologie : Criminologie ;
    - Présidence : une dépense rattachée à un budget suit la commission de ce budget, la JANE va dans Festif et ses frais de fonctionnement (carburant…) dans « frais de fonctionnement ». */
 const agRetour = i => String(i.category||"").trim() === "Remboursement reçu" || /note de cr[ée]dit/i.test(String(i.object||""));
 const agEstTB = i => /\bTB\b|team building/i.test(String(i.object||"")) && !/avance|accueil/i.test(String(i.object||""));
 const agEstJane = i => /\bjane\b|journ[ée]e d.accueil/i.test(String(i.object||""));
 function agRubrique(i, payes){
   if(i.kind === "direct" && ligneCompta(i) === "Codes et syllabus") return AG_SYLLA;
-  if(agEstTB(i)) return "Festif";   // tous les TB, cooptés compris
+  if(agEstTB(i)) return /crimino/i.test(String(i.object||"")) ? "Criminologie" : "Festif";   // tous les TB (cooptés compris), sauf ceux de Criminologie
   const n = agCommission(i.requester_position);
   if(n !== "Présidence") return n;
   if(ligneCompta(i) === "Fonctionnement") return null;   // déjà dans « frais de fonctionnement »
