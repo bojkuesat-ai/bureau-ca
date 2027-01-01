@@ -16541,6 +16541,10 @@ function agRubrique(i, payes){
   if(agEstTB(i)) return /crimino/i.test(String(i.object||"")) ? "Criminologie" : "Festif";   // tous les TB (cooptés compris), sauf ceux de Criminologie
   if(!String(i.requester_position||"").trim()) return ligneCompta(i) === "Événements et activités" ? "Festif" : null;   // membre sans fonction : événements → Festif
   const n = agCommission(i.requester_position);
+  if(n === "CES" && i.budget_id && i.category !== CAT_CES){   // avance faite pour l'activité d'une autre commission (Halloween…) : Festif
+    const b = (state.budgets||[]).find(x => String(x.id) === String(i.budget_id));
+    if(b && !/entraide|\bCES\b/i.test(String(b.titre||""))) return "Festif";
+  }
   if(n !== "Présidence") return n;
   if(ligneCompta(i) === "Fonctionnement") return null;   // déjà dans « frais de fonctionnement »
   if(agEstJane(i)) return "Festif";
