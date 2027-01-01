@@ -1484,7 +1484,7 @@ html[data-theme="clair"] .roleswitch button[aria-pressed="true"]{background:#fff
     <!-- état du patrimoine -->
     <div>
       <div class="section-title" style="margin-top:8px"><div class="eyebrow">3 · État du patrimoine</div></div>
-      <p class="hint" style="margin:0 0 10px">Photographie de ce que possède et doit l'ASBL à la clôture. Les liquidités, les créances du CA sortant et les dettes envers les membres (demandes validées non encore virées) sont calculées automatiquement. Complète les autres postes à la main s'ils existent (sinon laisse 0).</p>
+      <p class="hint" style="margin:0 0 10px">Photographie de ce que possède et doit l'ASBL à la clôture. Les liquidités, les remboursements à recevoir et les dettes envers les membres (demandes validées non encore virées) sont calculées automatiquement. Complète les autres postes à la main s'ils existent (sinon laisse 0).</p>
       <div class="cpt-tbl" id="c_pat"></div>
     </div>
 
@@ -12030,8 +12030,12 @@ function nomsConnus(){
   (state.expenses||[]).forEach(e => add(e.author_name));
   return S;
 }
+/* 01/01/2027 : les rapports de clôture ne citent pas l'ancien CA. La Caisse et le dossier de contrôle gardent le détail. */
+const CATS_RAPPORT = { [CAT_REMB_RECU]: "Autres remboursements reçus", [CAT_CA_SORTANT_OK]: "Autres dépenses remboursées", [CAT_CA_SORTANT]: "Autres dépenses à rembourser" };
+const catRapport = c => CATS_RAPPORT[String(c||"").trim()] || c;
+const sansAncienCA = t => String(t||"").replace(/\s*(?:\bperdu\s+)?(?:\bpar\s+|\bde\s+|\bdu\s+)?(?:l['’]\s*)?\b(?:anci[ae]n(?:ne)?\s+CA|CA\s+sortant|CA\s+précédent)(?![\p{L}])/giu, "").trim();
 function sansNoms(txt, noms, repli){
-  let t = String(txt||"").replace(/\p{L}+/gu, m => noms.has(slug(m)) ? "\u0001" : m)
+  let t = sansAncienCA(txt).replace(/\p{L}+/gu, m => noms.has(slug(m)) ? "\u0001" : m)
     .replace(/\u0001(?:[\s.\/\-,&]*(?:et\s+)?\u0001)*/g, "\u0001");
   if(t.includes("\u0001") && !/\p{L}/u.test(t.replace(/\u0001/g, ""))) return repli || "Opération";
   return t.replace(/\bd['’]\u0001/g, "d'un membre").replace(/\u0001/g, "membre");
@@ -12049,9 +12053,9 @@ function journalEcritures(ex){
   const noms = nomsConnus();
   const arr = [];
   (state.incomes||[]).filter(i => dansExercice(i.income_date, ex)).forEach(i => arr.push({
-    date:i.income_date, objet:objetRecette(i, noms), ref:refMvt(i), cat:i.category, rec:Number(i.amount||0), dep:0 }));
+    date:i.income_date, objet:objetRecette(i, noms), ref:refMvt(i), cat:catRapport(i.category), rec:Number(i.amount||0), dep:0 }));
   (state.expenses||[]).filter(e => dansExercice(e.expense_date, ex)).forEach(e => arr.push({
-    date:e.expense_date, objet:sansNoms(e.object, noms, e.category), ref:refMvt(e), cat:e.category, rec:0, dep:Number(e.amount||0) }));
+    date:e.expense_date, objet:sansNoms(e.object, noms, e.category), ref:refMvt(e), cat:catRapport(e.category), rec:0, dep:Number(e.amount||0) }));
   (state.items||[]).filter(i => i.status==="Remboursée" && dansExercice(i.expense_date, ex)).forEach(i => arr.push({
     date:i.expense_date, objet:sansNoms(i.object, noms, i.category), ref:[refOf(i), agCommission(i.requester_position)].filter(Boolean).join(" · "), cat:i.category||"Remboursement", rec:0, dep:Number(i.amount||0) }));
   arr.sort((a,b) => String(a.date||"").localeCompare(String(b.date||"")));
@@ -12152,7 +12156,7 @@ function comptaPatrimoine(an){
   const p = patYear(an);
   const avoirs = {
     "Liquidités (banque + caisse)": liquidites,
-    "Créances — reste dû par le CA sortant": creancesAuto,
+    "Créances — remboursements à recevoir": creancesAuto,
     "Autres créances": nnum(p.creancesAutres),
     "Placements": nnum(p.placements),
     "Immobilisations / matériel": nnum(p.materiel),
@@ -12215,16 +12219,16 @@ function renderCompta(){
     + `<span class="v" style="color:${rd.resultat<0?"var(--red)":"var(--green)"}">${esc(euro(rd.resultat))}</span></div>`;
   if(rd.ouverture) rdHTML += `<div class="cpt-row sub"><span>Pour mémoire — report de l'exercice précédent (hors résultat)</span><span class="v">${esc(euro(rd.ouverture))}</span></div>`;
   // 29/11/2026 : solde réel de la caisse (= liquidités du patrimoine), sous le résultat
-  { const sold = pat.avoirs["Liquidités (banque + caisse)"], du = pat.avoirs["Créances — reste dû par le CA sortant"];
+  { const sold = pat.avoirs["Liquidités (banque + caisse)"], du = pat.avoirs["Créances — remboursements à recevoir"];
     rdHTML += `<div class="cpt-row tot"><span>Solde de la caisse (report + résultat)</span>`
       + `<span class="v" style="color:${sold<0?"var(--red)":"var(--green)"}">${esc(euro(sold))}</span></div>`;
-    if(du) rdHTML += `<div class="cpt-row sub"><span>Pour mémoire — avancé pour le CA sortant, pas encore remboursé (hors résultat)</span><span class="v">${esc(euro(-du))}</span></div>`; }
+    if(du) rdHTML += `<div class="cpt-row sub"><span>Pour mémoire — autres remboursements à recevoir (hors résultat)</span><span class="v">${esc(euro(-du))}</span></div>`; }
   $("#c_rd").innerHTML = rdHTML;
 
   // ---- tableau état du patrimoine (avec inputs pour les postes manuels) ----
   const AUTO = new Set([
     "Liquidités (banque + caisse)",
-    "Créances — reste dû par le CA sortant",
+    "Créances — remboursements à recevoir",
     "Dettes envers les membres (demandes validées non payées)"
   ]);
   const champ = { // libellé -> attribut data pour retrouver l'input
@@ -15409,9 +15413,9 @@ $("#exportBtn").onclick = () => {
   const jour = t => t ? new Date(t).toISOString().slice(0,10) : "";
   const nb = v => String(v).replace(".",",");
   const lignes = [
-    ...state.incomes.filter(r => dansAnnee(r.income_date, an)).map(r => ["Recette", refMvt(r), r.income_date, "", objetRecette(r, noms), r.category,
+    ...state.incomes.filter(r => dansAnnee(r.income_date, an)).map(r => ["Recette", refMvt(r), r.income_date, "", objetRecette(r, noms), catRapport(r.category),
       nb(r.amount), "", r.method, "Encaissée", "", r.income_date]),
-    ...state.expenses.filter(e => dansAnnee(e.expense_date, an)).map(e => ["Dépense directe", refMvt(e), e.expense_date, "", sansNoms(e.object, noms, e.category), e.category,
+    ...state.expenses.filter(e => dansAnnee(e.expense_date, an)).map(e => ["Dépense directe", refMvt(e), e.expense_date, "", sansNoms(e.object, noms, catRapport(e.category)), catRapport(e.category),
       "", nb(e.amount), e.method, "Payée", "", e.expense_date]),
     ...state.items.filter(i => dansAnnee(i.expense_date, an)).map(i => [i.kind === "direct" ? "Paiement direct" : "Remboursement", refOf(i), i.expense_date, agCommission(i.requester_position)||"",
       sansNoms(i.object, noms, i.category), i.category, "", nb(i.amount),
@@ -15457,8 +15461,8 @@ $("#exportXlsx").onclick = async () => {
   const itemsX = state.items.filter(i => dansAnnee(i.expense_date, an));
   const cols = ["Nature","Référence","Date","Commission","Objet","Catégorie","Recette (€)","Dépense (€)","Mode","Statut","Décidé le","Payé le"], noms = nomsConnus();
   const lignes = [
-    ...recsX.map(r => ["Recette", refMvt(r), r.income_date, "", objetRecette(r, noms), r.category, num(r.amount), "", r.method, "Encaissée", "", r.income_date]),
-    ...depsX.map(e => ["Dépense directe", refMvt(e), e.expense_date, "", sansNoms(e.object, noms, e.category), e.category, "", num(e.amount), e.method, "Payée", "", e.expense_date]),
+    ...recsX.map(r => ["Recette", refMvt(r), r.income_date, "", objetRecette(r, noms), catRapport(r.category), num(r.amount), "", r.method, "Encaissée", "", r.income_date]),
+    ...depsX.map(e => ["Dépense directe", refMvt(e), e.expense_date, "", sansNoms(e.object, noms, catRapport(e.category)), catRapport(e.category), "", num(e.amount), e.method, "Payée", "", e.expense_date]),
     ...itemsX.map(i => [i.kind === "direct" ? "Paiement direct" : "Remboursement", refOf(i), i.expense_date, agCommission(i.requester_position)||"", sansNoms(i.object, noms, i.category), i.category, "", num(i.amount), "Virement", i.status, jour(i.decided_at), jour(i.paid_at)])
   ].sort((a,b) => String(a[2]).localeCompare(String(b[2])));
   if(!lignes.length){ btn.disabled=false; btn.textContent="Télécharger en Excel"; return toast("Aucune écriture pour l'exercice "+an+"."); }
@@ -16189,7 +16193,7 @@ function bilanCalc(){
 
   const grouper = liste => {
     const m = {};
-    liste.forEach(o => { const k = String(o.category||"").trim() || "Autre";
+    liste.forEach(o => { const k = String(catRapport(o.category)||"").trim() || "Autre";
       m[k] = m[k] || { k, v:0, n:0 }; m[k].v += Number(o.amount||0); m[k].n++; });
     return Object.values(m).sort((a,b) => b.v - a.v);
   };
